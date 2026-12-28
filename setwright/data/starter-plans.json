@@ -1,0 +1,65 @@
+{
+  "plans": {
+    "Full Body A": [
+      {"type": "info", "name": "How to progress", "notes": "Stop one or two reps before failure. Once every set reaches the top of the range, add weight or pick a harder variation."},
+      {"type": "block", "name": "Warm-up", "target": "~5 min"},
+      {"type": "exercise", "name": "Easy cardio", "target": "3 min", "notes": "Skipping, rowing or brisk walking"},
+      {"type": "exercise", "name": "Scapula Push-Up", "target": "10", "sets": 2},
+      {"type": "block", "name": "Legs", "target": "~12 min"},
+      {"type": "exercise", "name": "Goblet Squat", "target": "8 to 12", "sets": 3, "weight": "16", "rest": 120, "notes": "Three seconds down, chest up", "rule": "At 3x12 take the next heavier dumbbell"},
+      {"type": "exercise", "name": "Romanian Deadlift", "target": "8 to 12", "sets": 3, "weight": "20", "rest": 120, "notes": "Hips back, flat back"},
+      {"type": "block", "name": "Push and pull", "target": "~15 min"},
+      {"type": "exercise", "name": "Push-Up (Set 1)", "target": "8 to 15"},
+      {"type": "exercise", "name": "↳ One-Arm Dumbbell Row (Set 1)", "target": "8 to 12", "weight": "16", "per_side": true},
+      {"type": "rest", "name": "Rest", "rest": 90},
+      {"type": "exercise", "name": "Push-Up (Set 2)", "target": "8 to 15"},
+      {"type": "exercise", "name": "↳ One-Arm Dumbbell Row (Set 2)", "target": "8 to 12", "weight": "16", "per_side": true},
+      {"type": "rest", "name": "Rest", "rest": 90},
+      {"type": "exercise", "name": "Push-Up (Set 3)", "target": "8 to 15"},
+      {"type": "exercise", "name": "↳ One-Arm Dumbbell Row (Set 3)", "target": "8 to 12", "weight": "16", "per_side": true},
+      {"type": "block", "name": "Core", "target": "~5 min"},
+      {"type": "exercise", "name": "Plank", "target": "40 sec", "sets": 3, "rest": 60, "goal": "3x60"},
+      {"type": "block", "name": "Cool-down", "target": "~3 min"},
+      {"type": "exercise", "name": "Hip flexor stretch", "target": "45 sec", "per_side": true}
+    ],
+    "Full Body B": [
+      {"type": "block", "name": "Warm-up", "target": "~5 min"},
+      {"type": "exercise", "name": "Easy cardio", "target": "3 min"},
+      {"type": "exercise", "name": "Band Pull-Apart", "target": "15", "sets": 2},
+      {"type": "block", "name": "Legs", "target": "~12 min"},
+      {"type": "exercise", "name": "Bulgarian Split Squat", "target": "8 to 12", "sets": 3, "weight": "10", "rest": 90, "per_side": true},
+      {"type": "exercise", "name": "Calf Raise", "target": "12 to 20", "sets": 3, "weight": "20", "rest": 60},
+      {"type": "block", "name": "Upper body", "target": "~18 min"},
+      {"type": "exercise", "name": "Pull-Up", "target": "4 to 8", "sets": 3, "rest": 150, "notes": "Full hang at the bottom. Use a band if you miss the range."},
+      {"type": "exercise", "name": "Overhead Press", "target": "6 to 10", "sets": 3, "weight": "14", "rest": 120},
+      {"type": "block", "name": "Core", "target": "~5 min"},
+      {"type": "exercise", "name": "Hollow Body Hold", "target": "25 sec", "sets": 3, "rest": 60, "goal": "3x40"},
+      {"type": "block", "name": "Cool-down", "target": "~3 min"},
+      {"type": "exercise", "name": "Doorway chest stretch", "target": "45 sec", "per_side": true}
+    ],
+    "Skills": [
+      {"type": "info", "name": "Skill work", "notes": "Practise fresh and stop when the form fades. Quality beats volume."},
+      {"type": "block", "name": "Warm-up", "target": "~8 min"},
+      {"type": "exercise", "name": "Wrist circles", "target": "60 sec"},
+      {"type": "exercise", "name": "Planche Lean", "target": "15 sec", "sets": 2, "rest": 45},
+      {"type": "block", "name": "Holds", "target": "~15 min"},
+      {"type": "exercise", "name": "Tuck Planche Hold", "target": "6 to 10 sec", "sets": 5, "rest": 120, "notes": "Straight arms, shoulders in front of the hands", "rule": "At 5x10 sec move on to the advanced tuck"},
+      {"type": "exercise", "name": "L-Sit Hold", "target": "15 sec", "sets": 3, "rest": 90, "goal": "3x20"},
+      {"type": "block", "name": "Strength", "target": "~12 min"},
+      {"type": "exercise", "name": "Pseudo Planche Push-Up", "target": "5 to 8", "sets": 3, "rest": 120},
+      {"type": "block", "name": "Cool-down", "target": "~3 min"},
+      {"type": "exercise", "name": "Child's pose", "target": "60 sec"}
+    ]
+  },
+  "guide": [
+    "This file holds your training plans. Edit them here or in the app, both work on the same file. Close it in Excel before saving in the app.",
+    "Every sheet is a plan, its name is the plan name. Sheets starting with _ (like this one) are ignored.",
+    "Type: Block starts a section with its own time. Exercise is something you do. Rest is a pause between exercises. Info is shown above the plan.",
+    "Target: 8, 8 to 12, 40 sec or 2 min. Targets in seconds or minutes get the hold timer.",
+    "Rest: seconds between the sets of an exercise, or the length of a Rest row.",
+    "Goal: optional, for example 3x12. Without it the goal is the upper end of the target in all sets. A dash (-) means no goal.",
+    "Rule: how you want to progress. Not shown during the workout, used by the coach.",
+    "Per side: x if you do the target on each side. Such reps count twice in the totals.",
+    "Supersets: one row per set, named like Push-Up (Set 1), then the partner exercise, then a Rest row. The log puts the sets back together."
+  ]
+}

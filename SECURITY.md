@@ -1,0 +1,15 @@
+# Security policy
+
+## Supported versions
+
+Only the [latest release](https://github.com/nicoflbr/Setwright/releases/latest) gets fixes.
+
+## Reporting a vulnerability
+
+Please **do not open a public issue**. Report it privately through GitHub: [Report a vulnerability](https://github.com/nicoflbr/Setwright/security/advisories/new). You will get an answer as soon as possible, usually within a week.
+
+Especially interesting:
+
+- the local server (`127.0.0.1`) being reachable or abusable from another device or from a web page,
+- phone sharing giving away anything but the one image, or staying open for longer than ten minutes,
+- plan or log files that make Setwright run or overwrite something unexpected.

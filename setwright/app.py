@@ -1,0 +1,155 @@
+"""Start of the program: the local server plus a window of its own (Edge or Chrome in app mode)."""
+import argparse
+import ctypes
+import json
+import os
+import subprocess
+import sys
+import time
+import traceback
+import urllib.request
+import webbrowser
+from pathlib import Path
+
+from setwright import APP_NAME, __version__, server
+from setwright.files import documents_folder
+
+PORT = 47811
+BROWSERS = (
+    r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe",
+    r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe",
+    r"%ProgramFiles%\Google\Chrome\Application\chrome.exe",
+    r"%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe",
+    r"%LocalAppData%\Google\Chrome\Application\chrome.exe",
+)
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def cache_folder():
+    """Window profile and error log: nothing the user would miss."""
+    return Path(os.environ.get("LOCALAPPDATA") or Path.home()) / APP_NAME
+
+
+def _call(url, path, post=False):
+    request = urllib.request.Request(url + path, data=b"{}" if post else None, headers={"X-Setwright": "1"} if post else {})
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=3) as answer:
+        return json.loads(answer.read().decode("utf-8"))
+
+
+def is_running(url):
+    try:
+        return _call(url, "api/ping").get("app") == "setwright"
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def quit_running(url):
+    """Closes a running copy and waits for it. Used by the installer."""
+    if not is_running(url):
+        return
+    try:
+        _call(url, "api/quit", post=True)
+    except (OSError, ValueError):
+        pass
+    for _ in range(40):
+        if not is_running(url):
+            time.sleep(0.5)
+            return
+        time.sleep(0.25)
+
+
+def open_window(url):
+    """Opens the app window and returns its process, or None if only the default browser is there."""
+    browser = next((p for p in (Path(os.path.expandvars(b)) for b in BROWSERS) if p.exists()), None)
+    if not browser:
+        webbrowser.open(url)
+        return None
+    profile = cache_folder() / "Window"
+    profile.mkdir(parents=True, exist_ok=True)
+    return subprocess.Popen([str(browser), "--app=" + url, "--user-data-dir=" + str(profile), "--no-first-run",
+                             "--no-default-browser-check", "--disable-sync", "--disable-background-mode", "--window-size=1240,940"])
+
+
+def _close_window(process):
+    """Asks the window to close, so it can store a running workout, and only then insists."""
+    for extra in ([], ["/T", "/F"]):
+        if process.poll() is not None:
+            return
+        subprocess.run(["taskkill", "/PID", str(process.pid)] + extra, capture_output=True, creationflags=NO_WINDOW)
+        try:
+            process.wait(5)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def _wait(api, process, handed_over=8, silence=150, pause=0.5):
+    """Returns when the window is closed or the app is asked to quit.
+
+    A process that ends within the first seconds has only passed the window on to a browser that was already running.
+    Then, and with the default browser, the page itself tells by its regular pings that it is still open. The silence is
+    counted in rounds, not by the clock, so a PC waking up from sleep does not look like a closed window.
+    """
+    started, quiet, last = time.monotonic(), 0, api.last_ping
+    own_window = process is not None
+    while not api.quit.wait(pause):
+        if own_window:
+            if process.poll() is None:
+                continue
+            if time.monotonic() - started > handed_over:
+                return
+            own_window = False
+        quiet = quiet + pause if api.last_ping == last else 0
+        last = api.last_ping
+        if quiet > silence:
+            return
+    if process:
+        _close_window(process)
+
+
+def main(arguments=None):
+    parser = argparse.ArgumentParser(prog="Setwright", description="Local-first strength training tracker")
+    parser.add_argument("--data", help="data folder, instead of Setwright in your Documents folder")
+    parser.add_argument("--port", type=int, default=PORT)
+    parser.add_argument("--serve", action="store_true", help="only start the server, without a window")
+    parser.add_argument("--quit", action="store_true", help="close a running copy")
+    parser.add_argument("--version", action="version", version=__version__)
+    options = parser.parse_args(arguments)
+    url = "http://127.0.0.1:%d/" % options.port
+    if options.quit:
+        return quit_running(url)
+    if is_running(url):
+        if options.serve:
+            raise SystemExit("Setwright is already running on port %d." % options.port)
+        open_window(url)
+        return
+    api = server.Api(options.data or documents_folder() / APP_NAME)
+    try:
+        running = server.start(api, options.port)
+    except OSError:
+        raise RuntimeError("Port %d is used by another program. Close it, or start Setwright with --port and another number." % options.port)
+    try:
+        if options.serve:
+            while not api.quit.wait(1):
+                pass
+        else:
+            _wait(api, open_window(url))
+    finally:
+        running.shutdown()
+        running.server_close()
+
+
+def run():
+    # The windowed exe has no console: printing would fail there.
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:
+            setattr(sys, name, open(os.devnull, "w"))
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass
+    except Exception as error:
+        cache_folder().mkdir(parents=True, exist_ok=True)
+        (cache_folder() / "error.log").write_text(traceback.format_exc(), encoding="utf-8")
+        if os.name == "nt" and getattr(sys, "frozen", False):
+            ctypes.windll.user32.MessageBoxW(0, str(error), APP_NAME, 0x10)
+        raise SystemExit(1)

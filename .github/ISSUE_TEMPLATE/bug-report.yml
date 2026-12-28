@@ -1,0 +1,30 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      placeholder: "1. Open a plan\n2. ..."
+  - type: input
+    id: version
+    attributes:
+      label: Setwright and Windows version
+      description: The Setwright version is at the bottom of the settings.
+      placeholder: "1.0.0, Windows 11"
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Files
+      description: |
+        If it did not start, add `%LOCALAPPDATA%\Setwright\error.log`. For plan problems, a sample plan file helps. Remove personal notes first: issues are public.

@@ -1,0 +1,206 @@
+// The Plans view: everything about a plan can be edited here, the result is written to the Excel file.
+import {$, $$, actions, api, app, ask, closeDialog, esc, fail, loadState, memory, openDialog, plural, toast} from "./core.js";
+
+let name = null, title = "", items = [], original = null,  // original: the saved state, null before the first plan was opened
+  seen = null, isNew = false, dragged = null;
+const opened = new Set();  // items whose notes and rule are unfolded
+const snapshot = () => JSON.stringify([title.trim(), items]);
+export const isDirty = () => app.view === "plans" && original !== null && original !== snapshot();
+const blank = (type, values = {}) => ({type, row: null, name: "", target: "", sets: 1, weight: "", rest: 0, notes: "", goal: "", rule: "", per_side: false, ...values});
+
+function load(plan) {
+  name = plan?.name ?? null;
+  title = name || "";
+  items = structuredClone(plan?.items || []);
+  isNew = false;
+  opened.clear();
+  original = snapshot();
+  seen = app.state.plan_version;
+}
+export function renderPlans(wanted) {
+  const plans = app.state.plans;
+  if (wanted || !isNew && !isDirty()) load(plans.find(p => p.name === (wanted || name)) || plans.find(p => p.name === memory("plan")) || plans[0]);
+  $("#view").innerHTML = `<div class="editor"><div class="side" role="group" aria-label="Your plans">${plans.map(p => `<button data-do="open-plan" data-name="${esc(p.name)}" class="${p.name === name && !isNew ? "on" : ""}">${esc(p.name)}</button>`).join("")}
+      ${isNew ? `<button class="on">${esc(title || "New plan")}</button>` : ""}<button data-do="new-plan">+ New plan</button>
+      <button class="quiet" data-do="open" data-what="plans">Open in Excel</button></div>
+    <div>${name || isNew ? editor() : `<div class="empty">Create your first plan.</div>`}</div></div>
+    <datalist id="names">${names().map(n => `<option value="${esc(n)}">`).join("")}</datalist>`;
+  renderItems();
+}
+const names = () => [...new Set([...app.state.plans.flatMap(p => p.steps.filter(s => s.type === "exercise").map(s => s.name.replace(/^[\s↳]+/, "").replace(/\s*\((?:set|satz) \d+\)$/i, ""))), ...(app.cache.exercises?.exercises || []).map(x => x.name)])].sort();
+const editor = () => `<div class="savebar"><div class="row"><input id="title" value="${esc(title)}" maxlength="31" placeholder="Name of the plan" aria-label="Name of the plan">
+    <button class="primary" data-do="save-plan" id="save-plan">Save <kbd>Ctrl S</kbd></button><button data-do="discard-plan" id="discard-plan">Discard</button>
+    <button class="quiet" data-do="copy-plan">Duplicate</button><button class="quiet danger" data-do="delete-plan">Delete</button></div></div>
+  <div id="items"></div>
+  <div class="adder row"><button data-do="add" data-type="exercise">+ Exercise</button><button data-do="superset">+ Superset</button><button data-do="add" data-type="rest">+ Rest</button><button data-do="add" data-type="block">+ Block</button><button data-do="add" data-type="info">+ Info</button>
+    <span class="dim small" id="summary"></span></div>`;
+
+const field = (i, key, label, extra = "") => `<label class="${key}">${label}<input data-i="${i}" data-key="${key}" value="${esc(key === "rest" || key === "sets" ? items[i][key] || "" : items[i][key])}" autocomplete="off" ${extra}></label>`;
+function row(item, i) {
+  const number = 'inputmode="numeric"', t = item.type, tools = `<div class="tools">${t === "exercise" ? `<button class="icon" data-do="more-fields" data-i="${i}" title="Notes, progression rule, per side" aria-expanded="${opened.has(item)}">⋯</button>` : ""}
+    <button class="icon" data-do="move" data-i="${i}" data-by="-1" title="Move up (Alt ↑)" ${i ? "" : "disabled"}>↑</button><button class="icon" data-do="move" data-i="${i}" data-by="1" title="Move down (Alt ↓)" ${i < items.length - 1 ? "" : "disabled"}>↓</button>
+    <button class="icon" data-do="duplicate" data-i="${i}" title="Duplicate">⧉</button><button class="icon danger" data-do="remove" data-i="${i}" title="Delete">✕</button></div>`;
+  const fields = {
+    exercise: () => field(i, "name", "Exercise", `list="names" placeholder="Push-Up"`) + field(i, "target", "Target", `placeholder="8 to 12"`) + field(i, "sets", "Sets", number) + field(i, "weight", `Weight (${app.state.settings.weight_unit})`) + field(i, "rest", "Rest (sec)", number) + field(i, "goal", "Goal", `placeholder="3x12" title="Empty: every set at the top of the target. A dash switches the goal off."`),
+    block: () => field(i, "name", "Block", `placeholder="Warm-up"`) + field(i, "target", "Planned time", `placeholder="~10 min"`),
+    rest: () => field(i, "name", "Rest", `placeholder="Rest"`) + field(i, "rest", "Seconds", number),
+    info: () => field(i, "name", "Info") + field(i, "notes", "Text, shown before you start"),
+  }[t]();
+  const more = t === "exercise" && (opened.has(item) || item.notes || item.rule || item.per_side);
+  return `<div class="item ${t}" data-item="${i}"><div class="fields"><span class="grip" draggable="true" title="Drag to move" aria-hidden="true">⠿</span>${fields}${tools}</div>
+    ${more ? `<div class="more">${field(i, "notes", "Notes, shown during the exercise")}${field(i, "rule", "Progression rule, for you and the coach")}<label title="Counts twice in the totals"><input type="checkbox" data-i="${i}" data-key="per_side" ${item.per_side ? "checked" : ""}> Per side</label></div>` : ""}</div>`;
+}
+function renderItems(focus) {
+  const box = $("#items");
+  if (!box) return;
+  box.innerHTML = items.map(row).join("") || `<div class="empty">Add your first exercise below. A block groups exercises and gets its own time.</div>`;
+  if (focus != null) { const el = $(`[data-item="${focus}"]`); el?.scrollIntoView({block: "nearest"}); $("input", el)?.focus(); }
+  status();
+}
+function status() {
+  const dirty = isDirty();
+  if (!$("#save-plan")) return;
+  $("#save-plan").disabled = $("#discard-plan").disabled = !dirty;
+  const n = items.filter(i => i.type === "exercise"), sets = n.reduce((a, i) => a + (+i.sets || 1), 0);
+  $("#summary").textContent = `${plural(n.length, "row")} with ${plural(sets, "set")}${dirty ? ", not saved yet" : ""}`;
+}
+export async function leaveEditor() {
+  if (!isDirty()) return true;
+  if (!await ask("Discard changes?", `${title || "The new plan"} has changes that are not saved.`, "Discard changes", {danger: true})) return false;
+  original = snapshot();
+  isNew = false;
+  return true;
+}
+async function save() {
+  if (!isDirty()) return;
+  const button = $("#save-plan");
+  button.disabled = true;
+  try {
+    const wasNew = isNew, answer = await api("plan/save", {name: isNew ? null : name, new_name: title, items, seen});
+    isNew = false;
+    original = snapshot();
+    await loadState();
+    if (wasNew || memory("plan") === name) memory("plan", answer.name);
+    renderPlans(answer.name);
+    toast("Plan saved.");
+  } catch (e) { status(); fail(e); }
+}
+function create(from, newName) {
+  isNew = true;
+  name = null;
+  title = newName;
+  items = from.map(i => ({...i, row: null}));
+  original = "";
+  seen = app.state.plan_version;
+  renderPlans();
+  $("#title").focus();
+  $("#title").select();
+}
+function insert(list) {
+  // New items go behind the one that was edited last, otherwise to the end.
+  const at = lastEdited != null && lastEdited < items.length ? lastEdited + 1 : items.length;
+  items.splice(at, 0, ...list);
+  lastEdited = at + list.length - 1;
+  renderItems(at);
+}
+let lastEdited = null;
+function move(from, to) {
+  if (to < 0 || to >= items.length || from === to) return;
+  items.splice(to, 0, ...items.splice(from, 1));
+  lastEdited = to;
+  renderItems();
+}
+function supersetDialog() {
+  const line = k => `<div class="row" style="margin-bottom:8px"><input class="grow" list="names" id="ss-name${k}" placeholder="Exercise ${k}" aria-label="Exercise ${k}"><input style="width:110px" id="ss-target${k}" placeholder="8 to 12" aria-label="Target ${k}"><input style="width:90px" id="ss-weight${k}" placeholder="Weight" aria-label="Weight ${k}"></div>`;
+  const d = openDialog(`<h2>Superset</h2><p class="dim">Two exercises in turn, with a rest after each round.</p>${line(1)}${line(2)}
+    <div class="row"><label>Rounds <input id="ss-sets" style="width:70px" value="3" inputmode="numeric"></label><label>Rest (sec) <input id="ss-rest" style="width:80px" value="90" inputmode="numeric"></label></div>
+    <div class="buttons"><button class="primary" id="ss-add">Add superset</button><button data-do="close">Cancel</button></div>`);
+  $("#ss-add", d).onclick = () => {
+    const get = id => $("#ss-" + id, d).value.trim(), rounds = Math.min(20, Math.max(1, parseInt(get("sets")) || 1)), rest = parseInt(get("rest")) || 0;
+    if (!get("name1") || !get("name2")) return $(get("name1") ? "#ss-name2" : "#ss-name1", d).focus();
+    const list = [];
+    for (let n = 1; n <= rounds; n++) {
+      list.push(blank("exercise", {name: `${get("name1")} (Set ${n})`, target: get("target1"), weight: get("weight1")}), blank("exercise", {name: `↳ ${get("name2")} (Set ${n})`, target: get("target2"), weight: get("weight2")}));
+      if (rest && n < rounds) list.push(blank("rest", {name: "Rest", rest}));
+    }
+    closeDialog();
+    insert(list);
+  };
+  $("#ss-name1", d).focus();
+}
+function freeName(base) {
+  const used = app.state.plans.map(p => p.name.toLowerCase());
+  for (let n = 1; ; n++) { const s = n === 1 ? base : `${base} ${n}`; if (!used.includes(s.toLowerCase())) return s; }
+}
+
+Object.assign(actions, {
+  async "open-plan"(el) { if (await leaveEditor()) { lastEdited = null; renderPlans(el.dataset.name); } },
+  async "new-plan"() { if (await leaveEditor()) { lastEdited = null; create([blank("block", {name: "Warm-up"}), blank("block", {name: "Main"}), blank("exercise", {sets: 3, rest: 90})], freeName("New plan")); } },
+  async "copy-plan"() { const from = structuredClone(items), copy = freeName((title || "Plan").slice(0, 22) + " copy"); if (await leaveEditor()) create(from, copy); },
+  async "delete-plan"() {
+    if (isNew) { if (await leaveEditor()) renderPlans(app.state.plans[0]?.name); return; }
+    if (!await ask(`Delete ${name}?`, "The plan is removed from the Excel file, a backup is kept. Your logged workouts stay.", "Delete plan", {danger: true})) return;
+    await api("plan/delete", {name, seen});
+    original = snapshot();
+    await loadState();
+    renderPlans(app.state.plans[0]?.name);
+    toast("Plan deleted.");
+  },
+  "save-plan": save,
+  async "discard-plan"() { if (await leaveEditor()) renderPlans(name || app.state.plans[0]?.name); },
+  add: el => insert([blank(el.dataset.type, el.dataset.type === "exercise" ? {sets: 3, rest: 90} : el.dataset.type === "rest" ? {name: "Rest", rest: 90} : {})]),
+  superset: supersetDialog,
+  "more-fields"(el) { const item = items[+el.dataset.i]; if (!opened.delete(item)) opened.add(item); renderItems(); $(`[data-item="${el.dataset.i}"] .more input`)?.focus(); },
+  move(el) { const i = +el.dataset.i, to = i + +el.dataset.by; move(i, to); $(`[data-item="${to}"] [data-by="${el.dataset.by}"]`)?.focus(); },
+  duplicate(el) { const i = +el.dataset.i; items.splice(i + 1, 0, {...items[i], row: null}); lastEdited = i + 1; renderItems(i + 1); },
+  remove(el) {
+    const i = +el.dataset.i, [gone] = items.splice(i, 1), list = items;
+    lastEdited = null;
+    renderItems();
+    toast(`${gone.name || "Row"} removed.`, {action: "Undo", run: () => { if (list === items) { items.splice(i, 0, gone); renderItems(); } }});
+  },
+});
+document.addEventListener("input", e => {
+  if (app.view !== "plans") return;
+  if (e.target.id === "title") { title = e.target.value; status(); }
+  const {i, key} = e.target.dataset;
+  if (!key) return;
+  const value = e.target.type === "checkbox" ? e.target.checked : e.target.value;
+  items[i][key] = key === "sets" ? parseInt(value) || 1 : key === "rest" ? parseInt(value) || 0 : value;
+  status();
+});
+document.addEventListener("focusin", e => { if (app.view === "plans" && e.target.dataset.key) lastEdited = +e.target.dataset.i; });
+document.addEventListener("keydown", e => {
+  if (app.view !== "plans" || $("#dialog").open) return;
+  if (e.ctrlKey && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
+  if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && e.target.dataset.key) {
+    e.preventDefault();
+    const {i, key} = e.target.dataset, to = +i + (e.key === "ArrowUp" ? -1 : 1);
+    if (to < 0 || to >= items.length) return;
+    move(+i, to);
+    $(`[data-item="${to}"] [data-key="${key}"]`)?.focus();
+  }
+});
+const over = e => e.target.closest?.("[data-item]");
+document.addEventListener("dragstart", e => {
+  const grip = e.target.closest?.(".grip");
+  if (!grip) return;
+  dragged = +over(e).dataset.item;
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", "");
+  e.dataTransfer.setDragImage(over(e), 10, 10);
+  over(e).classList.add("drag");
+});
+document.addEventListener("dragover", e => {
+  if (dragged == null) return;
+  e.preventDefault();
+  $$(".item.drop").forEach(x => x.classList.remove("drop"));
+  over(e)?.classList.add("drop");
+});
+document.addEventListener("drop", e => {
+  if (dragged == null) return;
+  e.preventDefault();
+  const target = over(e);
+  if (target) { const to = +target.dataset.item; move(dragged, to > dragged ? to - 1 : to); }
+});
+document.addEventListener("dragend", () => { if (dragged != null) { dragged = null; $$(".item").forEach(x => x.classList.remove("drag", "drop")); } });

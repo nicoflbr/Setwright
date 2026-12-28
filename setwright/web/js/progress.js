@@ -1,0 +1,85 @@
+// The Progress view: time statistics and exercise history.
+import {$, actions, app, cached, clock, day, esc, hours, load, minutes, month, num, plural, unit, DAYS, MONTHS, parseDay} from "./core.js";
+import {currentLadder} from "./story.js";
+
+let tab = "overview", chosen = null, series = 0, search = "", group = null;
+const tile = (label, value, below = "") => `<div class="tile"><div class="label">${label}</div><div class="num">${value}</div><div class="dim small">${below}</div></div>`;
+const weight = w => w ? load(String(w)) : "no weight";
+const amount = (v, u) => u === "sec" ? (v >= 7200 ? hours(v) : v >= 120 ? num(v / 60) + " min" : num(v) + " sec") : num(v, 0);
+const trend = c => c == null ? `<span class="dim">too few</span>` : c > 0 ? `<span class="up">▲ ${c}%</span>` : c < 0 ? `<span class="down">▼ ${-c}%</span>` : `<span class="dim">steady</span>`;
+function bars(data) {
+  const max = Math.max(1, ...data.map(d => d.value));
+  return `<div class="bars">${data.map(d => `<div data-tip="${esc(d.tip)}"><span>${d.value ? num(d.value, 0) : ""}</span><i style="height:${d.value / max * 82}%"></i></div>`).join("")}</div><div class="axis">${data.map(d => `<span>${d.label}</span>`).join("")}</div>`;
+}
+
+export async function renderProgress() {
+  const [stats, data] = await Promise.all([cached("stats"), cached("exercises")]);
+  if (app.view !== "progress") return;
+  if (!stats.total.count) { $("#view").innerHTML = `<div class="empty"><h1>Nothing to show yet</h1><p>Your progress appears here after the first workout.</p></div>`; return; }
+  const button = (id, label) => `<button data-do="tab" data-tab="${id}" class="${tab === id ? "on" : ""}" aria-pressed="${tab === id}">${label}</button>`;
+  $("#view").innerHTML = `<div class="stack"><div class="row spread"><h1>Progress</h1><div class="row">${button("overview", "Overview")}${button("exercises", "Exercises")}<button data-do="story-totals">Story image</button></div></div>${tab === "overview" ? overview(stats) : exercises(data)}</div>`;
+}
+function overview(s) {
+  const t = s.total, tip = x => `${plural(x.count, "workout")}\n${hours(x.seconds)}\nAverage ${minutes(x.average)}`;
+  return `<div class="tiles">${tile("Workouts", num(t.count, 0), "since " + day(t.first))}${tile("Time trained", hours(t.seconds), `average ${minutes(t.average)}`)}
+      ${tile("Weeks in a row", s.streak, "with at least one workout")}${tile("This year", s.this_year.count, hours(s.this_year.seconds))}${tile("Last 30 days", s.days_30.count, hours(s.days_30.seconds))}${tile("Longest", minutes(t.longest.seconds), `${esc(t.longest.plan)}, ${day(t.longest.date)}`)}</div>
+    <div class="card"><h2>Workouts per month</h2>${bars(s.months.map(m => ({value: m.count, label: m.month === 1 ? `<b>${m.year}</b>` : MONTHS[m.month - 1], tip: `${MONTHS[m.month - 1]} ${m.year}\n${tip(m)}`})))}</div>
+    <div class="halves"><div class="card"><h2>Per year</h2>${bars(s.years.map(y => ({value: y.count, label: y.year, tip: `${y.year}\n${tip(y)}`})))}</div>
+      <div class="card"><h2>Per weekday</h2>${bars(s.weekdays.map(d => ({value: d.count, label: DAYS[d.day], tip: `${DAYS[d.day]}\n${tip(d)}`})))}</div></div>
+    <div class="halves"><div class="card scroll"><h2>Plans</h2><table><tr><th>Plan</th><th class="right">Workouts</th><th class="right">Average</th><th class="right">Last</th></tr>${s.plans.slice(0, 15).map(p => `<tr><td>${esc(p.name)}</td><td class="right">${p.count}</td><td class="right">${minutes(p.average)}</td><td class="right">${day(p.last)}</td></tr>`).join("")}</table></div>
+      <div class="card scroll"><h2>Time per block</h2><table><tr><th>Block</th><th class="right">Planned</th><th class="right">Average</th><th class="right">Last</th></tr>${s.blocks.slice(0, 15).map(b => `<tr><td>${esc(b.block)}<br><span class="dim small">${esc(b.plan)}</span></td><td class="right">${esc(b.target)}</td><td class="right">${clock(b.average)}</td><td class="right">${clock(b.last_seconds)}</td></tr>`).join("")}</table></div></div>`;
+}
+
+function exercises(d) {
+  if (!d.exercises.length) return `<div class="empty">No sets logged yet.</div>`;
+  const recent = d.exercises.flatMap(x => x.series.slice(0, 1).map(s => ({x, s}))).filter(({x, s}) => s.change && parseDay(d.exercises.reduce((a, e) => e.last > a ? e.last : a, "")) - parseDay(x.last) < 90 * 864e5);
+  const movers = (sign, title) => {
+    const list = recent.filter(r => r.s.change * sign > 0).sort((a, b) => sign * (b.s.change - a.s.change)).slice(0, 6);
+    return `<div class="card"><h2>${title}</h2><p class="dim small">First against latest workouts at the same weight, trained in the last 90 days.</p>${list.length ? `<table>${list.map(({x, s}) => `<tr class="click" tabindex="0" data-do="exercise" data-key="${esc(x.key)}"><td>${esc(x.name)}<br><span class="dim small">${weight(s.weight)}</span></td><td class="right">${num(s.start)} → ${num(s.recent)}${unit(x.unit)}</td><td class="right">${trend(s.change)}</td></tr>`).join("")}</table>` : `<p class="dim">None.</p>`}</div>`;
+  };
+  const open = d.totals.find(t => t.name === group);
+  return `<div class="tiles">${tile("Reps", num(d.overall.reps, 0), "both sides counted")}${tile("Time held", hours(d.overall.seconds))}${tile("Sets", num(d.overall.sets, 0), `on ${plural(d.overall.days, "day")}`)}</div>
+    ${d.totals.length ? `<div><h2>Totals per movement</h2><div class="tiles" style="margin-top:10px">${d.totals.map(t => `<button class="tile ${t === open ? "on" : ""}" data-do="group" data-name="${esc(t.name)}" aria-expanded="${t === open}"><div class="label">${esc(t.name)}</div><div class="num">${amount(t.sum, t.unit)}</div><div class="dim small">since ${month(t.first)}</div></button>`).join("")}</div></div>` : ""}
+    ${open ? `<div class="card halves"><div><h2>${esc(open.name)} per year</h2>${bars(open.years.map(y => ({value: open.unit === "sec" ? y.sum / 60 : y.sum, label: y.year, tip: `${y.year}: ${amount(y.sum, open.unit)}`})))}</div>
+      <div><table>${open.parts.slice(0, 12).map(p => `<tr class="click" tabindex="0" data-do="exercise" data-key="${esc(p.key)}"><td>${esc(p.name)}</td><td class="right">${amount(p.sum, open.unit)}</td><td class="right dim">${p.count}×</td></tr>`).join("")}</table></div></div>` : ""}
+    <div id="detail">${detail(d.exercises.find(x => x.key === chosen))}</div>
+    ${d.families.length ? `<div class="card"><div class="row spread"><h2>Progressions</h2><button class="quiet" data-do="open" data-what="progressions" title="Opens progressions.json">Customize</button></div>${d.families.map(f => ladder(f)).join("")}</div>` : ""}
+    <div class="halves">${movers(1, "Getting stronger")}${movers(-1, "Losing ground")}</div>
+    <div class="card"><div class="row spread"><h2>All exercises</h2><input id="search" type="search" value="${esc(search)}" placeholder="Search" aria-label="Search exercises"></div><div class="scroll" id="exercise-list">${table(d)}</div></div>`;
+}
+function ladder(f) {
+  const {here} = currentLadder([f]);
+  return `<div class="label">${esc(f.name)}</div><div class="chain">${f.steps.map(s => s.count ? `<button data-do="exercise" data-key="${esc(s.key)}" class="${s === here ? "fresh" : ""}"><b>${esc(s.name)}</b>best ${num(s.best)}${unit(s.unit)}${s.max_weight ? `, up to ${load(String(s.max_weight))}` : ""}<br>${s.count}×, last ${month(s.last)}</button>` : `<div><b>${esc(s.name)}</b>not yet</div>`).join("")}</div>`;
+}
+function table(d) {
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean), list = d.exercises.filter(x => words.every(w => x.name.toLowerCase().includes(w)));
+  return list.length ? `<table><tr><th>Exercise</th><th class="right">Workouts</th><th class="right">Best</th><th class="right">Trend</th><th class="right">Last</th></tr>${list.slice(0, search ? 200 : 40).map(x => `<tr class="click" tabindex="0" data-do="exercise" data-key="${esc(x.key)}"><td>${esc(x.name)}</td><td class="right">${x.count}</td><td class="right">${num(x.series[0].best)}${unit(x.unit)}${x.series[0].weight ? ` <span class="dim">at ${weight(x.series[0].weight)}</span>` : ""}</td><td class="right">${trend(x.series[0].change)}</td><td class="right">${day(x.last)}</td></tr>`).join("")}</table>${!search && list.length > 40 ? `<p class="dim small" style="margin-top:10px">${list.length - 40} more, use the search.</p>` : ""}` : `<p class="dim">Nothing found.</p>`;
+}
+function detail(x) {
+  if (!x) return "";
+  const s = x.series[Math.min(series, x.series.length - 1)];
+  return `<div class="card"><div class="row spread"><h2>${esc(x.name)}</h2><button data-do="close-exercise">Close</button></div>
+    <p class="dim">${plural(x.count, "workout")} from ${day(x.first)} to ${day(x.last)}, ${amount(x.sum, x.unit)}${x.unit === "sec" ? "" : " reps"} in total${x.per_side ? " with both sides" : ""}</p>
+    ${x.series.length > 1 ? `<div class="row">${x.series.map((v, i) => `<button data-do="series" data-n="${i}" class="${v === s ? "on" : ""}">${weight(v.weight)} (${v.count}×)</button>`).join("")}</div>` : ""}
+    <div class="facts"><div><span>At the start</span><b>${num(s.start)}${unit(x.unit)}</b></div><div><span>Lately</span><b>${num(s.recent)}${unit(x.unit)}</b></div><div><span>Trend</span><b>${trend(s.change)}</b></div><div><span>Best, ${day(s.best_date)}</span><b>${num(s.best)}${unit(x.unit)}</b></div></div>
+    <div class="chart">${chart(x, s)}</div><p class="dim small">Best set of each workout, ${weight(s.weight)}.</p></div>`;
+}
+function chart(x, s) {
+  const p = s.points, W = 900, H = 250, l = 44, r = 14, t = 12, b = 28, time = iso => +parseDay(iso), from = time(p[0].date), to = time(p.at(-1).date), max = Math.max(...p.map(q => q.best)) * 1.1;
+  const px = at => l + (from === to ? .5 : (at - from) / (to - from)) * (W - l - r), py = v => t + (1 - v / max) * (H - t - b), text = (at, y, s, anchor) => `<text x="${at}" y="${y}" text-anchor="${anchor}" font-size="12" fill="#9a9a9a">${s}</text>`;
+  let svg = "";
+  for (let i = 0; i <= 4; i++) svg += `<line x1="${l}" x2="${W - r}" y1="${py(max / 4 * i)}" y2="${py(max / 4 * i)}" stroke="#262626"/>` + text(l - 7, py(max / 4 * i) + 4, num(max / 4 * i, max < 8 ? 1 : 0), "end");
+  for (let y = +p[0].date.slice(0, 4) + 1; y <= +p.at(-1).date.slice(0, 4); y++) { const at = px(+new Date(y, 0, 1)); if (at > l + 90 && at < W - r - 90) svg += `<line x1="${at}" x2="${at}" y1="${t}" y2="${H - b}" stroke="#262626" stroke-dasharray="3 4"/>` + text(at, H - 8, y, "middle"); }
+  svg += text(l, H - 8, day(p[0].date), "start") + (p.length > 1 ? text(W - r, H - 8, day(p.at(-1).date), "end") : "");
+  const dots = p.map(q => [px(time(q.date)).toFixed(1), py(q.best).toFixed(1), q]);
+  svg += `<polyline fill="none" stroke="#79c3e6" stroke-width="2" stroke-linejoin="round" points="${dots.map(([a, c]) => a + "," + c).join(" ")}"/>` + dots.map(([a, c, q]) => `<circle cx="${a}" cy="${c}" r="${p.length > 60 ? 2 : 4}" fill="#79c3e6"/><circle cx="${a}" cy="${c}" r="9" fill="transparent" data-tip="${day(q.date)}\n${q.sets.map(v => num(v)).join(" / ")}${unit(x.unit)}"/>`).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Best set over time">${svg}</svg>`;
+}
+Object.assign(actions, {
+  tab(el) { tab = el.dataset.tab; return renderProgress(); },
+  group(el) { group = group === el.dataset.name ? null : el.dataset.name; return renderProgress(); },
+  async exercise(el) { chosen = el.dataset.key; series = 0; await renderProgress(); $("#detail").scrollIntoView({block: "center"}); },
+  "close-exercise"() { chosen = null; return renderProgress(); },
+  series(el) { series = +el.dataset.n; return renderProgress(); },
+});
+document.addEventListener("input", async e => { if (e.target.id === "search") { search = e.target.value; const d = await cached("exercises"); $("#exercise-list").innerHTML = table(d); } });

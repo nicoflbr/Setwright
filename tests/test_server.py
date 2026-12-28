@@ -1,0 +1,103 @@
+import base64
+import http.client
+import json
+import tempfile
+import unittest
+import urllib.request
+
+from setwright import coach, server, share
+
+PNG = base64.b64encode(share.PNG + b"data").decode()
+
+
+class ServerTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = temp.name
+        self.api = server.Api(temp.name + "/data")
+        self.api.settings.values["image_folder"] = temp.name + "/images"
+        self.server = server.start(self.api, 0)
+        self.port = self.server.server_address[1]
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def request(self, method, path, body=None, **headers):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        try:
+            send = {"X-Setwright": "1"} if method == "POST" else {}
+            send.update({k.replace("_", "-"): v for k, v in headers.items() if v})
+            for key in [k for k, v in headers.items() if v is None]:
+                send.pop(key.replace("_", "-"), None)
+            connection.request(method, path, None if body is None else json.dumps(body), send)
+            answer = connection.getresponse()
+            data = answer.read()
+            return answer.status, json.loads(data) if "json" in answer.getheader("Content-Type") else data
+        finally:
+            connection.close()
+
+    def test_first_start(self):
+        status, state = self.request("GET", "/api/state")
+        self.assertEqual((status, len(state["plans"]), state["plan_error"]), (200, 3, None))
+        self.assertIn(b"<title>Setwright", self.request("GET", "/")[1])
+
+    def test_strangers_stay_out(self):
+        self.assertEqual(self.request("GET", "/api/state", Host="evil.example")[0], 403)
+        self.assertEqual(self.request("GET", "/api/state", Origin="http://evil.example")[0], 403)
+        self.assertEqual(self.request("POST", "/api/quit", {}, X_Setwright=None)[0], 403)
+        self.assertFalse(self.api.quit.is_set())
+        for path in ("/../server.py", "/..%2fserver.py", "/../../setwright/server.py", "/nope.js"):
+            self.assertEqual(self.request("GET", path)[0], 404, path)
+
+    def test_workout_and_plan(self):
+        plan = self.request("GET", "/api/state")[1]
+        workout = {"plan": "Skills", "start_ms": 1.7e12, "total": 900, "blocks": [], "sets": [
+            {"block": "Holds", "name": "L-Sit Hold", "weight": "", "target": "3 × 15 sec", "sets": "20/20/20", "unit": "sec"}]}
+        self.assertEqual(self.request("POST", "/api/workout", workout)[0], 200)
+        state = self.request("GET", "/api/state")[1]
+        skills = next(p for p in state["plans"] if p["name"] == "Skills")
+        sit = next(s for s in skills["steps"] if s["name"] == "L-Sit Hold")
+        self.assertEqual((sit["history"]["best"], sit["streak"]), (20, 1))
+        next(i for i in skills["items"] if i["name"] == "L-Sit Hold")["target"] = "20 sec"
+        status, answer = self.request("POST", "/api/plan/save", {"name": "Skills", "new_name": "Skill day", "items": skills["items"], "seen": plan["plan_version"]})
+        self.assertEqual((status, answer), (200, {"name": "Skill day"}))
+        skills = next(p for p in self.request("GET", "/api/state")[1]["plans"] if p["name"] == "Skill day")
+        self.assertEqual(next(s for s in skills["steps"] if s["name"] == "L-Sit Hold")["streak"], 0)
+        status, answer = self.request("POST", "/api/plan/save", {"name": "Skill day", "new_name": "x", "items": [], "seen": plan["plan_version"]})
+        self.assertEqual(status, 400)
+        self.assertIn("changed in the meantime", answer["error"])
+
+    def test_settings(self):
+        self.assertEqual(self.request("POST", "/api/settings", {"weight_unit": "lb"})[0], 200)
+        self.assertEqual(self.request("GET", "/api/state")[1]["settings"]["weight_unit"], "lb")
+        for bad in ({"weight_unit": "stone"}, {"nope": 1}, {"plan_file": "C:/no/such.xlsx"}, {"share_port": 80}, {"journal": 1}):
+            self.assertEqual(self.request("POST", "/api/settings", bad)[0], 400, bad)
+
+    def test_bad_requests(self):
+        self.assertEqual(self.request("POST", "/api/workout", {"plan": "x"})[0], 400)
+        self.assertEqual(self.request("POST", "/api/workout", [])[0], 400)
+        self.assertEqual(self.request("GET", "/api/nope")[0], 404)
+        self.assertEqual(self.request("POST", "/api/image/save", {"png": "bm8="})[0], 400)
+
+    def test_images(self):
+        first = self.request("POST", "/api/image/save", {"name": "../a: b", "png": PNG})[1]["file"]
+        second = self.request("POST", "/api/image/save", {"name": "../a: b", "png": PNG})[1]["file"]
+        self.assertTrue(first.endswith("a b.png") and second.endswith("a b (2).png"), (first, second))
+
+    def test_phone_share(self):
+        offer = self.api.phone.offer("Story", PNG, 0, "127.0.0.1")
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self.assertIn(b"Story image", opener.open(offer["url"], timeout=5).read())
+        self.assertTrue(opener.open(offer["url"] + ".png", timeout=5).read().startswith(share.PNG))
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            opener.open(offer["url"][:-3] + "abc", timeout=5)
+        caught.exception.close()
+
+
+class CoachTest(unittest.TestCase):
+    def test_only_fitting_changes(self):
+        step = {"type": "exercise", "name": "Dip", "sets": 3, "target": "8", "weight": "", "rest": 90, "goal": "", "notes": "", "rule": ""}
+        changes = [{"exercise": "Dip", "field": "sets", "new": "4", "reason": "r"}, {"exercise": "Dip", "field": "target", "new": "8"},
+                   {"exercise": "Dip", "field": "sets", "new": "many"}, {"exercise": "Dip", "field": "name", "new": "x"},
+                   {"exercise": "Curl", "field": "sets", "new": "1"}]
+        self.assertEqual([(c["field"], c["old"], c["new"]) for c in coach.check_changes({"items": [step]}, changes)], [("sets", "3", "4")])

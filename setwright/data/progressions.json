@@ -1,0 +1,26 @@
+{
+  "progressions": {
+    "Planche": ["Planche Lean", "Tuck Planche Hold", "Advanced Tuck Planche Hold", "Single Leg Planche Hold", "Straddle Planche Hold", "Full Planche Hold"],
+    "Front lever": ["Tuck Front Lever", "Advanced Tuck Front Lever", "Single Leg Front Lever", "Straddle Front Lever", "Full Front Lever"],
+    "Handstand": ["Wall Handstand Hold", "Handstand Hold", "Wall Handstand Push-Up", "Handstand Push-Up"],
+    "Push-Up": ["Knee Push-Up", "Push-Up", "Weighted Push-Up", "Archer Push-Up", "One-Arm Push-Up"],
+    "Planche Push-Up": ["Pseudo Planche Push-Up", "Tuck Planche Push-Up", "Advanced Tuck Planche Push-Up", "Straddle Planche Push-Up", "Full Planche Push-Up"],
+    "Pull-Up": ["Band Pull-Up", "Pull-Up", "Weighted Pull-Up", "Archer Pull-Up", "One-Arm Pull-Up"],
+    "Squat": ["Squat", "Goblet Squat", "Bulgarian Split Squat", "Pistol Squat"],
+    "Dip": ["Bench Dip", "Dip", "Weighted Dip", "Ring Dip"]
+  },
+  "totals": {
+    "Push-Ups": ["Push-Up", "!Scapula"],
+    "Pull-Ups and Chin-Ups": ["Pull-Up", "Chin-Up"],
+    "Rows": ["Row"],
+    "Dips": ["Dip"],
+    "Presses": ["Bench Press", "Overhead Press", "Shoulder Press"],
+    "Squats and lunges": ["Squat", "Lunge"],
+    "Deadlifts": ["Deadlift"],
+    "Calf raises": ["Calf Raise"],
+    "Curls": ["Curl"],
+    "Planche hold time": ["Planche Hold", "Planche Lean"],
+    "Plank hold time": ["Plank"],
+    "L-Sit hold time": ["L-Sit"]
+  }
+}
