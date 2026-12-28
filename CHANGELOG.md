@@ -4,6 +4,8 @@ All notable changes to Setwright. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-28
+
 ### Changed
 - **A new look for the PC app and the phone page.** Navigation at the side, calm surfaces instead of outlines, one accent colour for what matters now, larger numbers during the workout.
 - The running workout has its own focused view: current set in the middle, rest timer as a ring and the whole plan at the side.
