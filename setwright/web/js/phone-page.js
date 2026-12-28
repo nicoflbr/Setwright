@@ -1,5 +1,6 @@
 // The page on the phone. It shows what the app window on the PC reports and sends taps back. Nothing is stored here
 // but the choices for sound and screen, so a lost connection never costs a set.
+import {icon} from "./icons.js";
 import {holdSounds, restSounds, silence, wakeAudio} from "./sound.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -122,6 +123,7 @@ function show() {
     footer(`<button data-do="back">Back</button><button class="primary" data-do="finish">Finish workout</button>`);
   } else running(view);
   $("#where").textContent = !state.running ? "Setwright" : state.paused ? "Paused" : `${state.block} · ${state.i + 1} of ${state.n}`;
+  $("#segments").innerHTML = state.running ? state.steps.map((_, i) => `<i class="${state.done || i < state.i ? "past" : i === state.i ? "here" : ""}"></i>`).join("") : "";
   tick();
 }
 const footer = content => { $("#actions").innerHTML = content; if (!linked || !windowOpen || pending) $("#actions").querySelectorAll("button").forEach(b => { b.disabled = true; }); };
@@ -136,10 +138,10 @@ function idle(view) {
   if (!plans.length) { view.innerHTML = `<p>No plan yet. Create one in Setwright on your PC.</p>`; return footer(""); }
   if (!plans.some(p => p.name === chosen)) chosen = plans.some(p => p.name === state.selected) ? state.selected : plans[0].name;
   view.innerHTML = `<h1>Ready to train?</h1><div class="plans">${plans.map(p => `<button data-do="choose" data-name="${esc(p.name)}" class="${p.name === chosen ? "on" : ""}" aria-pressed="${p.name === chosen}"><b>${esc(p.name)}</b><span class="dim small">${esc([p.exercises, p.last].filter(Boolean).join(" · "))}</span></button>`).join("")}</div>`;
-  footer(`<button class="primary" data-do="start">Start ${esc(chosen)}</button>`);
+  footer(`<button class="primary" data-do="start">${icon("play")}Start ${esc(chosen)}</button>`);
 }
 function running(view) {
-  const s = state, rest = s.type === "rest", resting = !!s.rest, dots = s.sets > 1 && s.sets <= 12 ? Array.from({length: s.sets}, (_, i) => `<i class="${i < s.set ? "done" : i === s.set ? "here" : ""}"></i>`).join("") : "";
+  const s = state, results = (s.results || []).map(v => v ?? "–"), rest = s.type === "rest", resting = !!s.rest, dots = s.sets > 1 && s.sets <= 12 ? Array.from({length: s.sets}, (_, i) => `<i class="${i < s.set ? "done" : i === s.set ? "here" : ""}">${i < s.set ? esc(results[i] ?? "–") : i + 1}</i>`).join("") : "";
   const timer = s.hold ? `<section class="timer hold" id="timer"><div class="dim" id="timer-label"></div><div class="clock" id="timer-clock"></div><div class="bar"><i id="timer-bar"></i></div><div class="row"><button data-do="hold" data-on="">Stop hold timer</button></div></section>`
     : resting ? `<section class="timer" id="timer"><div class="dim" id="timer-label"></div><div class="clock" id="timer-clock"></div><div class="bar"><i id="timer-bar"></i></div>
       <div class="row">${s.rest.goal ? `<button data-do="rest-add" data-n="-15">−15</button><button data-do="rest-add" data-n="15">+15</button>` : ""}<button data-do="rest-stop">Stop</button></div></section>` : "";
@@ -147,17 +149,15 @@ function running(view) {
   if (rest) {
     view.innerHTML = `${timer || `<h1>${esc(s.name)}</h1>`}${s.notes ? `<div class="notes">${esc(s.notes)}</div>` : ""}${s.next ? `<div><p class="dim">Next</p><h1>${esc(s.next.name)}</h1><p class="target">${esc([s.next.plan, s.next.load].filter(Boolean).join(", "))}</p></div>` : ""}`;
   } else {
-    view.innerHTML = `${timer}<div><h1>${esc(s.name)}</h1><div class="target">${esc(s.target)}${s.per_side ? " <small>per side</small>" : ""}</div></div>
+    view.innerHTML = `${timer}<div><h1>${esc(s.name)}</h1><div class="target">${esc(s.target)}${s.per_side ? " <small>per side</small>" : ""}</div></div>${s.notes ? `<p class="cue">${esc(s.notes)}</p>` : ""}
       ${s.sets > 1 ? `<div class="dots">${dots}<span>Set ${s.set + 1} of ${s.sets}</span></div>` : ""}
-      ${s.can_hold && !s.hold ? `<button class="pill" data-do="hold" data-on="1">Start hold timer</button>` : ""}
-      <div class="entry"><button data-do="less" aria-label="One less">−</button><label>Done (${word()})<input id="entry" inputmode="decimal" autocomplete="off" enterkeyhint="done" value="${esc(entry() ?? "")}" placeholder="?"></label><button data-do="more" aria-label="One more">+</button></div>
+      <div class="entry"><button data-do="less" aria-label="One less">${icon("minus")}</button><label>Done (${word()})<input id="entry" inputmode="decimal" autocomplete="off" enterkeyhint="done" value="${esc(entry() ?? "")}" placeholder="?"></label><button data-do="more" aria-label="One more">${icon("plus")}</button></div>
       <p class="good" id="hit"></p>
-      <button class="pill" data-do="weight">Weight: ${s.load ? esc(s.load) + (/^\s*\d+([.,]\d+)?\s*$/.test(s.load) ? " " + esc(s.unit) : "") : "none"}</button>
-      ${s.notes ? `<div class="notes">${esc(s.notes)}</div>` : ""}
-      <p class="dim small">${[s.goal && "Goal " + esc(s.goal.text), s.last && "Last time " + esc(s.last), s.best != null && "Best " + esc(s.best)].filter(Boolean).join(" · ")}</p>
+      <div class="pills">${s.can_hold && !s.hold ? `<button data-do="hold" data-on="1">${icon("history")}Start hold timer</button>` : ""}<button data-do="weight">Weight: ${s.load ? esc(s.load) + (/^\s*\d+([.,]\d+)?\s*$/.test(s.load) ? " " + esc(s.unit) : "") : "none"}</button></div>
+      <div class="stats">${[s.goal && ["Goal", s.goal.text], s.last && ["Last time", s.last.split(", ")[0]], s.best != null && ["Best", s.best]].filter(Boolean).map(([label, value]) => `<div><span>${label}</span><b>${esc(value)}</b></div>`).join("")}</div>
       ${s.ready ? `<p class="good small">Goal met several times in a row. Time for the next step.</p>` : ""}`;
   }
-  footer(`<button data-do="back" ${s.i || s.set ? "" : "disabled"}>Back</button><button class="primary" data-do="next">${rest ? "Go on" : s.sets > 1 ? `Set ${s.set + 1} done` : "Done"}</button>${rest ? "" : `<button data-do="skip">Skip</button>`}`);
+  footer(`<button data-do="back" aria-label="Back" ${s.i || s.set ? "" : "disabled"}>${icon("back")}</button><button class="primary" data-do="next">${rest ? "Go on" : s.sets > 1 ? `Set ${s.set + 1} done` : "Done"}</button>${rest ? "" : `<button data-do="skip">Skip</button>`}`);
   hit();
 }
 function hit() {
@@ -222,8 +222,8 @@ const actions = {
   close: () => sheet.close(),
   menu() {
     const on = state?.running;
-    openSheet(`<div class="list">${on ? `<button data-do="overview">All exercises</button><button data-do="pause">${state.paused ? "Resume workout" : "Pause workout"}</button><button data-do="note">Write a note</button><button data-do="finish">Finish workout</button>` : ""}
-      <button data-do="sound">Sound on this phone: ${sound ? "on" : "off"}</button><button data-do="awake">Keep screen on: ${awake ? "on" : "off"}</button><button class="primary" data-do="close">Close</button></div>
+    openSheet(`<div class="list">${on ? `<button data-do="overview">${icon("plans")}All exercises</button><button data-do="pause">${icon(state.paused ? "play" : "pause")}${state.paused ? "Resume workout" : "Pause workout"}</button><button data-do="note">${icon("note")}Write a note</button><button data-do="finish">${icon("flag")}Finish workout</button>` : ""}
+      <button data-do="sound">${icon(sound ? "sound" : "mute")}Sound on this phone <b>${sound ? "On" : "Off"}</b></button><button data-do="awake">${icon("phone")}Keep screen on <b>${awake ? "On" : "Off"}</b></button><button class="primary" data-do="close">Close</button></div>
       <p class="dim small">Sounds need the ringer on and the screen unlocked. If the screen still turns off, set a longer auto-lock time in the phone's settings.</p>`);
   },
   sound() { sound = !sound; option("setwright-sound", sound ? "on" : "off"); if (sound) wakeAudio(); planned = ""; planSounds(); actions.menu(); },
@@ -274,6 +274,7 @@ document.addEventListener("click", e => {
   if (el && !el.disabled) actions[el.dataset.do](el);
 });
 $("#menu").dataset.do = "menu";
+$("#menu").innerHTML = icon("more");
 document.addEventListener("input", e => {
   if (e.target.id !== "entry") return;
   const text = e.target.value.trim().replace(",", ".");

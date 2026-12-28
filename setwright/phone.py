@@ -20,7 +20,7 @@ from setwright.share import ShareError, local_address
 
 WEB = Path(__file__).parent / "web"
 FILES = {"/phone.css": "text/css; charset=utf-8", "/js/phone-page.js": "text/javascript; charset=utf-8",
-         "/js/sound.js": "text/javascript; charset=utf-8", "/icon.png": "image/png", "/awake.mp4": "video/mp4"}
+         "/js/sound.js": "text/javascript; charset=utf-8", "/js/icons.js": "text/javascript; charset=utf-8", "/icon.png": "image/png", "/awake.mp4": "video/mp4"}
 COMMANDS = {"start", "next", "skip", "back", "entry", "weight", "pause", "hold", "rest-add", "rest-stop", "jump", "note", "finish"}
 POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; "
           "form-action 'none'; base-uri 'none'; frame-ancestors 'none'")

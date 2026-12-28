@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#121317">
 <title>Setwright</title>
 <link rel="icon" href="icon.png" type="image/png">
 <link rel="manifest" href="app.webmanifest">
@@ -12,19 +12,19 @@
 <script type="module" src="js/main.js"></script>
 </head>
 <body>
-<header>
-  <div class="brand"><img src="icon.png" alt="" width="26" height="26"><span>Setwright</span></div>
+<aside id="rail">
+  <div class="brand"><img src="icon.png" alt="" width="30" height="30"><span>Setwright</span></div>
   <nav id="tabs" aria-label="Main">
-    <button data-do="view" data-view="train">Train</button>
-    <button data-do="view" data-view="plans">Plans</button>
-    <button data-do="view" data-view="history">History</button>
-    <button data-do="view" data-view="progress">Progress</button>
+    <button data-do="view" data-view="train" data-icon="train" title="Train"><span>Train</span></button>
+    <button data-do="view" data-view="plans" data-icon="plans" title="Plans"><span>Plans</span></button>
+    <button data-do="view" data-view="history" data-icon="history" title="History"><span>History</span></button>
+    <button data-do="view" data-view="progress" data-icon="progress" title="Progress"><span>Progress</span></button>
   </nav>
   <button id="mini" data-do="view" data-view="train" hidden title="Back to the running workout"></button>
-  <button class="quiet" id="phone-button" data-do="phone" title="Use your phone during the workout">Phone</button>
-  <button class="quiet" id="sound" data-do="sound"></button>
-  <button class="quiet" data-do="view" data-view="settings">Settings</button>
-</header>
+  <button id="phone-button" data-do="phone" data-icon="phone" title="Use your phone during the workout"><span>Phone</span></button>
+  <button id="sound" data-do="sound"></button>
+  <button data-do="view" data-view="settings" data-icon="settings" title="Settings"><span>Settings</span></button>
+</aside>
 <div id="banner" role="alert" hidden></div>
 <main id="view"></main>
 <div id="toasts" role="status" aria-live="polite"></div>

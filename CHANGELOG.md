@@ -5,6 +5,11 @@ All notable changes to Setwright. The format follows [Keep a Changelog](https://
 ## [Unreleased]
 
 ### Changed
+- **A new look for the PC app and the phone page.** Navigation at the side, calm surfaces instead of outlines, one accent colour for what matters now, larger numbers during the workout.
+- The running workout has its own focused view: current set in the middle, rest timer as a ring and the whole plan at the side.
+- The plan editor is a compact table. Notes and rules open with a click, tools appear on the row you are working on.
+- The start page shows your training days of this week, the history shows workouts by month.
+- The number of exercises no longer counts every set of a superset as its own exercise.
 - The phone dialog says what to do when the page does not open on the phone.
 
 ## [1.1.0] - 2026-12-28

@@ -1,4 +1,5 @@
 // The Plans view: everything about a plan can be edited here, the result is written to the Excel file.
+import {icon} from "./icons.js";
 import {$, $$, actions, api, app, ask, closeDialog, esc, fail, loadState, memory, openDialog, plural, toast} from "./core.js";
 
 let name = null, title = "", items = [], original = null,  // original: the saved state, null before the first plan was opened
@@ -20,35 +21,34 @@ function load(plan) {
 export function renderPlans(wanted) {
   const plans = app.state.plans;
   if (wanted || !isNew && !isDirty()) load(plans.find(p => p.name === (wanted || name)) || plans.find(p => p.name === memory("plan")) || plans[0]);
-  $("#view").innerHTML = `<div class="editor"><div class="side" role="group" aria-label="Your plans">${plans.map(p => `<button data-do="open-plan" data-name="${esc(p.name)}" class="${p.name === name && !isNew ? "on" : ""}">${esc(p.name)}</button>`).join("")}
-      ${isNew ? `<button class="on">${esc(title || "New plan")}</button>` : ""}<button data-do="new-plan">+ New plan</button>
-      <button class="quiet" data-do="open" data-what="plans">Open in Excel</button></div>
-    <div>${name || isNew ? editor() : `<div class="empty">Create your first plan.</div>`}</div></div>
+  $("#view").innerHTML = `<div class="stack"><div class="row spread"><h1>Plans</h1><button class="quiet" data-do="open" data-what="plans">${icon("open")}Open in Excel</button></div>
+    <div class="row" role="group" aria-label="Your plans">${plans.map(p => `<button data-do="open-plan" data-name="${esc(p.name)}" class="${p.name === name && !isNew ? "on" : ""}" aria-pressed="${p.name === name && !isNew}">${esc(p.name)}</button>`).join("")}
+      ${isNew ? `<button class="on">${esc(title || "New plan")}</button>` : ""}<button class="quiet" data-do="new-plan">${icon("plus")}New plan</button></div>
+    ${name || isNew ? editor() : `<div class="empty">Create your first plan.</div>`}</div>
     <datalist id="names">${names().map(n => `<option value="${esc(n)}">`).join("")}</datalist>`;
   renderItems();
 }
 const names = () => [...new Set([...app.state.plans.flatMap(p => p.steps.filter(s => s.type === "exercise").map(s => s.name.replace(/^[\s↳]+/, "").replace(/\s*\((?:set|satz) \d+\)$/i, ""))), ...(app.cache.exercises?.exercises || []).map(x => x.name)])].sort();
-const editor = () => `<div class="savebar"><div class="row"><input id="title" value="${esc(title)}" maxlength="31" placeholder="Name of the plan" aria-label="Name of the plan">
-    <button class="primary" data-do="save-plan" id="save-plan">Save <kbd>Ctrl S</kbd></button><button data-do="discard-plan" id="discard-plan">Discard</button>
-    <button class="quiet" data-do="copy-plan">Duplicate</button><button class="quiet danger" data-do="delete-plan">Delete</button></div></div>
-  <div id="items"></div>
-  <div class="adder row"><button data-do="add" data-type="exercise">+ Exercise</button><button data-do="superset">+ Superset</button><button data-do="add" data-type="rest">+ Rest</button><button data-do="add" data-type="block">+ Block</button><button data-do="add" data-type="info">+ Info</button>
-    <span class="dim small" id="summary"></span></div>`;
+const editor = () => `<div><div class="savebar"><div class="row"><input id="title" value="${esc(title)}" maxlength="31" placeholder="Name of the plan" aria-label="Name of the plan">
+    <button class="quiet" data-do="copy-plan">Duplicate</button><button class="quiet danger" data-do="delete-plan">Delete</button>
+    <button data-do="discard-plan" id="discard-plan">Discard</button><button class="primary" data-do="save-plan" id="save-plan" title="Save (Ctrl S)">Save plan</button></div></div>
+  <div class="sheet" style="margin-top:20px"><div class="columns" aria-hidden="true"><span></span><span>Exercise</span><span>Target</span><span>Sets</span><span>Weight (${app.state.settings.weight_unit})</span><span>Rest (s)</span><span>Goal</span></div><div id="items"></div></div>
+  <div class="adder row"><button data-do="add" data-type="exercise">${icon("plus")}Exercise</button><button data-do="superset">${icon("plus")}Superset</button><button data-do="add" data-type="rest">${icon("plus")}Rest</button><button data-do="add" data-type="block">${icon("plus")}Block</button><button data-do="add" data-type="info">${icon("plus")}Info</button>
+    <span class="dim small" id="summary"></span></div></div>`;
 
-const field = (i, key, label, extra = "") => `<label class="${key}">${label}<input data-i="${i}" data-key="${key}" value="${esc(key === "rest" || key === "sets" ? items[i][key] || "" : items[i][key])}" autocomplete="off" ${extra}></label>`;
+const field = (i, key, label, extra = "") => `<label class="${key}"><span>${label}</span><input data-i="${i}" data-key="${key}" value="${esc(key === "rest" || key === "sets" ? items[i][key] || "" : items[i][key])}" autocomplete="off" ${extra}></label>`;
 function row(item, i) {
-  const number = 'inputmode="numeric"', t = item.type, tools = `<div class="tools">${t === "exercise" ? `<button class="icon" data-do="more-fields" data-i="${i}" title="Notes, progression rule, per side" aria-expanded="${opened.has(item)}">⋯</button>` : ""}
-    <button class="icon" data-do="move" data-i="${i}" data-by="-1" title="Move up (Alt ↑)" ${i ? "" : "disabled"}>↑</button><button class="icon" data-do="move" data-i="${i}" data-by="1" title="Move down (Alt ↓)" ${i < items.length - 1 ? "" : "disabled"}>↓</button>
-    <button class="icon" data-do="duplicate" data-i="${i}" title="Duplicate">⧉</button><button class="icon danger" data-do="remove" data-i="${i}" title="Delete">✕</button></div>`;
+  const number = 'inputmode="numeric"', t = item.type, tool = (action, name, label, extra = "") => `<button class="icon ${action === "remove" ? "danger" : ""}" data-do="${action}" data-i="${i}" title="${label}" aria-label="${label}" ${extra}>${icon(name)}</button>`;
+  const tools = `<div class="tools">${t === "exercise" ? tool("more-fields", "note", "Notes, progression rule, per side", `aria-expanded="${opened.has(item)}"`) : ""}${tool("move", "up", "Move up (Alt ↑)", `data-by="-1" ${i ? "" : "disabled"}`)}${tool("move", "down", "Move down (Alt ↓)", `data-by="1" ${i < items.length - 1 ? "" : "disabled"}`)}${tool("duplicate", "copy", "Duplicate")}${tool("remove", "trash", "Delete")}</div>`;
   const fields = {
-    exercise: () => field(i, "name", "Exercise", `list="names" placeholder="Push-Up"`) + field(i, "target", "Target", `placeholder="8 to 12"`) + field(i, "sets", "Sets", number) + field(i, "weight", `Weight (${app.state.settings.weight_unit})`) + field(i, "rest", "Rest (sec)", number) + field(i, "goal", "Goal", `placeholder="3x12" title="Empty: every set at the top of the target. A dash switches the goal off."`),
+    exercise: () => field(i, "name", "Exercise", `list="names" placeholder="Push-Up"`) + field(i, "target", "Target", `placeholder="8 to 12"`) + field(i, "sets", "Sets", number) + field(i, "weight", `Weight (${app.state.settings.weight_unit})`) + field(i, "rest", "Rest (sec)", number) + field(i, "goal", "Goal", `placeholder="auto" title="Empty: every set at the top of the target. For example 3x12. A dash switches the goal off."`),
     block: () => field(i, "name", "Block", `placeholder="Warm-up"`) + field(i, "target", "Planned time", `placeholder="~10 min"`),
     rest: () => field(i, "name", "Rest", `placeholder="Rest"`) + field(i, "rest", "Seconds", number),
-    info: () => field(i, "name", "Info") + field(i, "notes", "Text, shown before you start"),
+    info: () => field(i, "name", "Info") + `<label class="notes"><span>Text, shown before you start</span><textarea rows="1" data-i="${i}" data-key="notes" placeholder="Shown before you start">${esc(items[i].notes)}</textarea></label>`,
   }[t]();
-  const more = t === "exercise" && (opened.has(item) || item.notes || item.rule || item.per_side);
+  const more = t === "exercise" && opened.has(item), hint = t === "exercise" && !more && [item.per_side && "Per side", item.notes, item.rule && "Rule: " + item.rule].filter(Boolean).join(" · ");
   return `<div class="item ${t}" data-item="${i}"><div class="fields"><span class="grip" draggable="true" title="Drag to move" aria-hidden="true">⠿</span>${fields}${tools}</div>
-    ${more ? `<div class="more">${field(i, "notes", "Notes, shown during the exercise")}${field(i, "rule", "Progression rule, for you and the coach")}<label title="Counts twice in the totals"><input type="checkbox" data-i="${i}" data-key="per_side" ${item.per_side ? "checked" : ""}> Per side</label></div>` : ""}</div>`;
+    ${more ? `<div class="more">${field(i, "notes", "Notes, shown during the exercise")}${field(i, "rule", "Progression rule, for you and the coach")}<label class="check" title="Counts twice in the totals"><input type="checkbox" data-i="${i}" data-key="per_side" ${item.per_side ? "checked" : ""}> Per side</label></div>` : ""}${hint ? `<button class="hintline" data-do="more-fields" data-i="${i}" title="Edit notes and rule">${esc(hint)}</button>` : ""}</div>`;
 }
 function renderItems(focus) {
   const box = $("#items");
@@ -165,7 +165,7 @@ document.addEventListener("input", e => {
   if (e.target.id === "title") { title = e.target.value; status(); }
   const {i, key} = e.target.dataset;
   if (!key) return;
-  const value = e.target.type === "checkbox" ? e.target.checked : e.target.value;
+  const value = e.target.type === "checkbox" ? e.target.checked : e.target.value.replace(/\s*\n\s*/g, " ");
   items[i][key] = key === "sets" ? parseInt(value) || 1 : key === "rest" ? parseInt(value) || 0 : value;
   status();
 });

@@ -1,5 +1,6 @@
 // The Progress view: time statistics and exercise history.
 import {$, actions, app, cached, clock, day, esc, hours, load, minutes, month, num, plural, unit, DAYS, MONTHS, parseDay} from "./core.js";
+import {icon} from "./icons.js";
 import {currentLadder} from "./story.js";
 
 let tab = "overview", chosen = null, series = 0, search = "", group = null;
@@ -9,7 +10,7 @@ const amount = (v, u) => u === "sec" ? (v >= 7200 ? hours(v) : v >= 120 ? num(v 
 const trend = c => c == null ? `<span class="dim">too few</span>` : c > 0 ? `<span class="up">▲ ${c}%</span>` : c < 0 ? `<span class="down">▼ ${-c}%</span>` : `<span class="dim">steady</span>`;
 function bars(data) {
   const max = Math.max(1, ...data.map(d => d.value));
-  return `<div class="bars">${data.map(d => `<div data-tip="${esc(d.tip)}"><span>${d.value ? num(d.value, 0) : ""}</span><i style="height:${d.value / max * 82}%"></i></div>`).join("")}</div><div class="axis">${data.map(d => `<span>${d.label}</span>`).join("")}</div>`;
+  return `<div class="bars">${data.map(d => `<div data-tip="${esc(d.tip)}"><span>${d.value ? num(d.value, 0) : ""}</span><i style="height:${d.value / max * 84}%"></i></div>`).join("")}</div><div class="axis">${data.map(d => `<span>${d.label}</span>`).join("")}</div>`;
 }
 
 export async function renderProgress() {
@@ -17,7 +18,7 @@ export async function renderProgress() {
   if (app.view !== "progress") return;
   if (!stats.total.count) { $("#view").innerHTML = `<div class="empty"><h1>Nothing to show yet</h1><p>Your progress appears here after the first workout.</p></div>`; return; }
   const button = (id, label) => `<button data-do="tab" data-tab="${id}" class="${tab === id ? "on" : ""}" aria-pressed="${tab === id}">${label}</button>`;
-  $("#view").innerHTML = `<div class="stack"><div class="row spread"><h1>Progress</h1><div class="row">${button("overview", "Overview")}${button("exercises", "Exercises")}<button data-do="story-totals">Story image</button></div></div>${tab === "overview" ? overview(stats) : exercises(data)}</div>`;
+  $("#view").innerHTML = `<div class="stack"><div class="row spread"><h1>Progress</h1><div class="row"><div class="segmented">${button("overview", "Overview")}${button("exercises", "Exercises")}</div><button data-do="story-totals">${icon("image")}Story image</button></div></div>${tab === "overview" ? overview(stats) : exercises(data)}</div>`;
 }
 function overview(s) {
   const t = s.total, tip = x => `${plural(x.count, "workout")}\n${hours(x.seconds)}\nAverage ${minutes(x.average)}`;
@@ -66,13 +67,13 @@ function detail(x) {
 }
 function chart(x, s) {
   const p = s.points, W = 900, H = 250, l = 44, r = 14, t = 12, b = 28, time = iso => +parseDay(iso), from = time(p[0].date), to = time(p.at(-1).date), max = Math.max(...p.map(q => q.best)) * 1.1;
-  const px = at => l + (from === to ? .5 : (at - from) / (to - from)) * (W - l - r), py = v => t + (1 - v / max) * (H - t - b), text = (at, y, s, anchor) => `<text x="${at}" y="${y}" text-anchor="${anchor}" font-size="12" fill="#9a9a9a">${s}</text>`;
+  const px = at => l + (from === to ? .5 : (at - from) / (to - from)) * (W - l - r), py = v => t + (1 - v / max) * (H - t - b), text = (at, y, s, anchor) => `<text x="${at}" y="${y}" text-anchor="${anchor}" font-size="12" fill="#a0a6b1">${s}</text>`;
   let svg = "";
-  for (let i = 0; i <= 4; i++) svg += `<line x1="${l}" x2="${W - r}" y1="${py(max / 4 * i)}" y2="${py(max / 4 * i)}" stroke="#262626"/>` + text(l - 7, py(max / 4 * i) + 4, num(max / 4 * i, max < 8 ? 1 : 0), "end");
-  for (let y = +p[0].date.slice(0, 4) + 1; y <= +p.at(-1).date.slice(0, 4); y++) { const at = px(+new Date(y, 0, 1)); if (at > l + 90 && at < W - r - 90) svg += `<line x1="${at}" x2="${at}" y1="${t}" y2="${H - b}" stroke="#262626" stroke-dasharray="3 4"/>` + text(at, H - 8, y, "middle"); }
+  for (let i = 0; i <= 4; i++) svg += `<line x1="${l}" x2="${W - r}" y1="${py(max / 4 * i)}" y2="${py(max / 4 * i)}" stroke="#2a2e37"/>` + text(l - 7, py(max / 4 * i) + 4, num(max / 4 * i, max < 8 ? 1 : 0), "end");
+  for (let y = +p[0].date.slice(0, 4) + 1; y <= +p.at(-1).date.slice(0, 4); y++) { const at = px(+new Date(y, 0, 1)); if (at > l + 90 && at < W - r - 90) svg += `<line x1="${at}" x2="${at}" y1="${t}" y2="${H - b}" stroke="#2a2e37" stroke-dasharray="3 4"/>` + text(at, H - 8, y, "middle"); }
   svg += text(l, H - 8, day(p[0].date), "start") + (p.length > 1 ? text(W - r, H - 8, day(p.at(-1).date), "end") : "");
   const dots = p.map(q => [px(time(q.date)).toFixed(1), py(q.best).toFixed(1), q]);
-  svg += `<polyline fill="none" stroke="#79c3e6" stroke-width="2" stroke-linejoin="round" points="${dots.map(([a, c]) => a + "," + c).join(" ")}"/>` + dots.map(([a, c, q]) => `<circle cx="${a}" cy="${c}" r="${p.length > 60 ? 2 : 4}" fill="#79c3e6"/><circle cx="${a}" cy="${c}" r="9" fill="transparent" data-tip="${day(q.date)}\n${q.sets.map(v => num(v)).join(" / ")}${unit(x.unit)}"/>`).join("");
+  svg += `<polyline fill="none" stroke="#8fd3f4" stroke-width="2" stroke-linejoin="round" points="${dots.map(([a, c]) => a + "," + c).join(" ")}"/>` + dots.map(([a, c, q]) => `<circle cx="${a}" cy="${c}" r="${p.length > 60 ? 2 : 4}" fill="#8fd3f4"/><circle cx="${a}" cy="${c}" r="9" fill="transparent" data-tip="${day(q.date)}\n${q.sets.map(v => num(v)).join(" / ")}${unit(x.unit)}"/>`).join("");
   return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Best set over time">${svg}</svg>`;
 }
 Object.assign(actions, {

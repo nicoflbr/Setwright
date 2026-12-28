@@ -50,7 +50,7 @@ async function listen() {
 function showButton() {
   const b = $("#phone-button");
   b.classList.toggle("linked", connected);
-  b.textContent = connected ? "Phone connected" : "Phone";
+  $("span", b).textContent = b.title = connected ? "Phone connected" : "Phone";
 }
 async function apply(status) {
   link = status;

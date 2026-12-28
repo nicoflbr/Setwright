@@ -1,6 +1,7 @@
 // Start, navigation, keyboard and the regular clock.
 import {$, $$, actions, api, app, fail, loadState, openDialog, toast} from "./core.js";
 import {isDirty, leaveEditor, renderPlans} from "./editor.js";
+import {icon} from "./icons.js";
 import {renderHistory} from "./history.js";
 import {connectPhone} from "./phone.js";
 import {renderProgress} from "./progress.js";
@@ -9,12 +10,13 @@ import {storyDialog} from "./story.js";
 import {presetRest, resetRest, showSound, stopwatch, toggleRest} from "./timers.js";
 import {loadTrainExtras, refreshRunning, renderTrain, running, sendUnsaved, tick} from "./workout.js";
 
+$$("[data-icon]").forEach(b => b.insertAdjacentHTML("afterbegin", icon(b.dataset.icon)));
 const views = {train: () => { renderTrain(); return loadTrainExtras(); }, plans: renderPlans, history: renderHistory, progress: renderProgress, settings: renderSettings};
 async function show(view, argument) {
   if (app.view === "plans" && (view !== "plans" || argument) && !await leaveEditor()) return;
   app.view = view;
   $$("[data-view]").forEach(b => { if (b.id !== "mini") { b.classList.toggle("on", b.dataset.view === view); b.toggleAttribute("aria-current", b.dataset.view === view); } });
-  if (view !== "train") $("#view").replaceChildren();
+  if (view !== "train") { $("#view").replaceChildren(); document.body.classList.remove("training"); }
   await views[view](argument);
   scrollTo(0, 0);
   tick();

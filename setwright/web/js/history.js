@@ -1,5 +1,6 @@
 // The History view: every workout, with details, corrections and deletion.
 import {$, $$, actions, api, app, ask, cached, clock, day, esc, fail, load, loadState, minutes, month, openDialog, picked, plural, scale, toast, DAYS, parseDay} from "./core.js";
+import {icon} from "./icons.js";
 import {fromLog, storyDialog} from "./story.js";
 
 let filter = "", shown = 60;
@@ -9,16 +10,17 @@ export async function renderHistory() {
   if (!list.length) { $("#view").innerHTML = `<div class="empty"><h1>No workouts yet</h1><p>They show up here once you finish your first one.</p><button class="primary" data-do="view" data-view="train">Start training</button></div>`; return; }
   const plans = [...new Set(list.map(w => w.plan))], chosen = list.filter(w => !filter || w.plan === filter), counts = {};
   chosen.forEach(w => { const m = w.date.slice(0, 7); counts[m] = (counts[m] || 0) + 1; });
-  let last = "", rows = "";
+  const groups = [];
   for (const w of chosen.slice(0, shown)) {
     const m = w.date.slice(0, 7);
-    if (m !== last) rows += `<tr><th colspan="4" scope="colgroup" style="padding-top:20px"><b style="color:var(--text)">${month(m)}</b> · ${plural(counts[m], "workout")}</th></tr>`;
-    last = m;
-    rows += `<tr class="click" tabindex="0" data-do="workout" data-date="${w.date}" data-start="${esc(w.start)}" data-plan="${esc(w.plan)}"><td style="width:12em;white-space:nowrap">${DAYS[(parseDay(w.date).getDay() + 6) % 7]}, ${day(w.date)}</td><td class="dim" style="width:5em">${esc(w.start)}</td><td><b>${esc(w.plan)}</b></td><td class="right">${minutes(w.seconds)}</td></tr>`;
+    if (groups.at(-1)?.m !== m) groups.push({m, list: []});
+    groups.at(-1).list.push(w);
   }
+  const line = w => { const d = parseDay(w.date); return `<button class="log" data-do="workout" data-date="${w.date}" data-start="${esc(w.start)}" data-plan="${esc(w.plan)}"><span class="date">${DAYS[(d.getDay() + 6) % 7]}<b>${d.getDate()}</b></span><span><b>${esc(w.plan)}</b><br><span class="dim small">${esc(w.start)}</span></span><span class="num">${minutes(w.seconds)}</span></button>`; };
   $("#view").innerHTML = `<div class="stack"><div class="row spread"><h1>History</h1><div class="row"><select id="history-plan" aria-label="Filter by plan"><option value="">All plans</option>${plans.map(p => `<option ${p === filter ? "selected" : ""}>${esc(p)}</option>`).join("")}</select>
-    <button data-do="story">Story image</button><button data-do="open" data-what="data">Open data folder</button></div></div>
-    <div class="card"><table>${rows}</table>${chosen.length > shown ? `<div class="row" style="justify-content:center;margin-top:14px"><button data-do="show-more">Show more (${chosen.length - shown})</button></div>` : ""}</div></div>`;
+    <button data-do="story">${icon("image")}Story image</button><button class="quiet" data-do="open" data-what="data">${icon("open")}Data folder</button></div></div>
+    <div>${groups.map(g => `<div class="month"><h2>${month(g.m)}</h2><span class="dim small">${plural(counts[g.m], "workout")}</span></div><div class="logs">${g.list.map(line).join("")}</div>`).join("")}</div>
+    ${chosen.length > shown ? `<div class="row" style="justify-content:center"><button data-do="show-more">Show more (${chosen.length - shown})</button></div>` : ""}</div>`;
 }
 document.addEventListener("change", e => { if (e.target.id === "history-plan") { filter = e.target.value; shown = 60; renderHistory().catch(fail); } });
 

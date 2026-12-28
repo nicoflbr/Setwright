@@ -67,7 +67,7 @@ try {
   await run(`$("[data-view=history]").click(); await wait(500);`);
   await shot("history");
   const images = [];
-  await run(`document.querySelector("tr.click:nth-of-type(2)").click(); await wait(500); $("#image").click(); await wait(900);`);
+  await run(`document.querySelector(".log").click(); await wait(500); $("#image").click(); await wait(900);`);
   images.push(await run(`return $("#frame canvas").toDataURL()`));
   await run(`$("[data-kind=totals]").click(); await wait(900);`);
   images.push(await run(`return $("#frame canvas").toDataURL()`));

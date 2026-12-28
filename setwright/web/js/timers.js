@@ -1,5 +1,6 @@
 // Rest timer, hold timer and their sounds. Sounds are scheduled on the audio clock, so they are on time in a hidden window, too.
 import {$, actions, app, clock, memory, setText} from "./core.js";
+import {icon} from "./icons.js";
 import {holdSounds, restSounds, silence} from "./sound.js";
 
 export {wakeAudio} from "./sound.js";
@@ -27,11 +28,10 @@ export function stopwatch() { rest = {goal: null, start: Date.now(), before: 0, 
 export function addRest(seconds) { if (rest.goal) { rest.goal = Math.max(5, rest.goal + seconds); changed(); } }
 export function presetRest(seconds) { memory("rest-default", seconds); startRest(seconds); }
 
-export const restCard = () => `<section class="card" id="rest" aria-label="Rest timer"><div class="row spread"><span class="label" id="rest-label">Rest</span>
-    <span class="row"><button class="quiet" data-do="rest-add" data-n="-15" title="15 seconds less">−15</button><button class="quiet" data-do="rest-add" data-n="15" title="15 seconds more">+15</button></span></div>
-  <div class="num big" id="t-rest">0:00</div><div class="bar"><i id="rest-bar"></i></div>
-  <div class="cells">${[60, 90, 120, 180].map((s, i) => `<button data-do="rest-preset" data-n="${s}">${s} <kbd>${i + 1}</kbd></button>`).join("")}</div>
-  <div class="cells"><button data-do="rest-toggle" id="rest-toggle">Start</button><button data-do="rest-reset">Reset <kbd>R</kbd></button><button data-do="stopwatch" title="Count up">Watch <kbd>S</kbd></button></div></section>`;
+export const restCard = () => `<section class="card" id="rest" aria-label="Rest timer"><div class="around"><button class="quiet" data-do="rest-add" data-n="-15" title="15 seconds less">−15</button><span class="label" id="rest-label">Rest</span><button class="quiet" data-do="rest-add" data-n="15" title="15 seconds more">+15</button></div>
+  <div class="ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54"/><circle cx="60" cy="60" r="54" pathLength="100"/></svg><div class="num big" id="t-rest">0:00</div></div>
+  <div class="cells">${[60, 90, 120, 180].map((s, i) => `<button data-do="rest-preset" data-n="${s}" title="Rest ${s} seconds (${i + 1})">${s}</button>`).join("")}</div>
+  <div class="cells three"><button data-do="rest-toggle" id="rest-toggle" title="Start or stop (P)">Start</button><button data-do="rest-reset" title="Reset (R)">Reset</button><button data-do="stopwatch" title="Count up (S)">Watch</button></div></section>`;
 
 export function restText() {
   const t = restSeconds();
@@ -47,11 +47,13 @@ export function tickRest() {
   const t = restSeconds(), running = !!rest.start, over = running && rest.goal != null && t >= rest.goal;
   setText($("#t-rest"), restText());
   setText($("#rest-label"), over ? "Rest is over, go!" : running ? rest.label : t ? "Paused" : "Rest timer");
-  $("#rest-bar").style.width = rest.goal ? Math.min(100, t / rest.goal * 100) + "%" : "0";
+  const left = rest.goal ? Math.max(0, 100 - t / rest.goal * 100) : 0;  // the ring empties
+  card.style.setProperty("--p", over ? 100 : left.toFixed(1));
+  $(".ring svg").classList.toggle("none", !over && left <= 0);
   card.classList.toggle("idle", !running);
   card.classList.toggle("over", over);
   const label = running ? "Stop" : t ? "Resume" : "Start";
-  if ($("#rest-toggle").dataset.label !== label) { $("#rest-toggle").dataset.label = label; $("#rest-toggle").innerHTML = label + " <kbd>P</kbd>"; }
+  setText($("#rest-toggle"), label);
 }
 
 // ---------- hold timer: a countdown to get into position, a start tone and a double tone at the target ----------
@@ -77,7 +79,8 @@ export function tickHold() {
 
 export function showSound() {
   const b = $("#sound");
-  b.textContent = sound ? "Sound on" : "Sound off";
+  b.title = sound ? "Sound on" : "Sound off";
+  b.innerHTML = `${icon(sound ? "sound" : "mute")}<span>${b.title}</span>`;
   b.setAttribute("aria-pressed", sound);
 }
 Object.assign(actions, {
