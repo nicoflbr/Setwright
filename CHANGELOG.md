@@ -4,6 +4,11 @@ All notable changes to Setwright. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-28
+
+### Added
+- Story images show the address of the project on GitHub.
+
 ## [1.0.0] - 2026-12-28
 
 First public release.

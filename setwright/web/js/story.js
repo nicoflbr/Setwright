@@ -2,7 +2,7 @@
 import {$, $$, api, app, baseName, cached, clock, esc, goalReached, isNumber, isoDay, load, num, openDialog, parseDay, parseSets, toast} from "./core.js";
 import {qrCanvas} from "./qr.js";
 
-const W = 1080, H = 1920, LEFT = 72, RIGHT = W - 72, WIDTH = RIGHT - LEFT, BOTTOM = 1690;  // Instagram covers the edges above and below
+const W = 1080, H = 1920, LEFT = 72, RIGHT = W - 72, WIDTH = RIGHT - LEFT, BOTTOM = 1606;  // Instagram covers the edges above and below
 const WHITE = "#f5f5f5", GREY = "#9a9a9a", DARK = "#4a4a4a", LINE = "rgba(255,255,255,0.12)", MINT = "#c6f3c0", BLACK = "#0a0a0a";
 const SPECTRUM = ["#79c3e6", "#e9eef1", "#dcf6e6", "#c6f3c0", "#d6f2a4", "#ecdf8e", "#f5c27f", "#f49a72", "#ea6a5c"];
 const colour = (i, n) => SPECTRUM[n <= 1 ? 3 : Math.round(i * (SPECTRUM.length - 1) / (n - 1))];
@@ -112,11 +112,31 @@ function canvas(right) {
   pill(g, right, RIGHT, 214, {px: 24, right: true});
   return [c, g];
 }
+const REPO = "github.com/nicoflbr/Setwright";
+const GITHUB_MARK = "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z";  // 16 x 16
+/** A bar with the address of the project, so people who see the picture can find it. */
+function repoBar(g) {
+  const top = BOTTOM + 24, height = 64, mark = 32;
+  g.beginPath();
+  g.roundRect(LEFT, top, WIDTH, height, height / 2);
+  g.fillStyle = MINT;
+  g.fill();
+  g.font = font(600, 28);
+  const x = W / 2 - (mark + 14 + g.measureText(REPO).width) / 2;
+  g.save();
+  g.translate(x, top + (height - mark) / 2);
+  g.scale(mark / 16, mark / 16);
+  g.fillStyle = BLACK;
+  g.fill(new Path2D(GITHUB_MARK));
+  g.restore();
+  write(g, REPO, x + mark + 14, top + height / 2 + 10, {w: 600, px: 28, color: BLACK});
+}
 function footer(g, left, right) {
   g.fillStyle = LINE;
   g.fillRect(LEFT, BOTTOM - 46, WIDTH, 2);
   write(g, left, LEFT, BOTTOM, {px: 24, color: GREY, max: WIDTH / 2 - 10});
   write(g, right, RIGHT, BOTTOM, {px: 24, color: GREY, align: "right", max: WIDTH / 2 - 10});
+  repoBar(g);
 }
 
 // ---------- one workout ----------
@@ -221,9 +241,9 @@ function drawTotals(stats, data) {
     [" reps and ", false], [whole(data.overall.sets), true], [" sets.", false]], 490) + 44;
   y = pills(g, [{text: `${year}: ${whole(stats.this_year.count)} workouts`, fill: WHITE}, {text: num(stats.this_year.seconds / 3600, 0) + " hours"},
     {text: `Avg. ${Math.round(all.average / 60)} min per workout`}], y) + 64;
-  const years = stats.years.slice(-9);
+  const years = stats.years.slice(-9), lift = Math.min(17, 60 / Math.max(1, years.length - 1));
   heading(g, "Workouts per year", y);
-  y = cascade(g, years.map(x => ({value: x.count, inside: whole(x.count), below: String(x.year), strong: x.year === year})), y + 250 + 17 * (years.length - 1), 220, 17) + 56;
+  y = cascade(g, years.map(x => ({value: x.count, inside: whole(x.count), below: String(x.year), strong: x.year === year})), y + 250 + lift * (years.length - 1), 220, lift) + 56;
   const by = unit => data.totals.filter(t => t.unit === unit).sort((a, b) => b.sum - a.sum), holds = by("sec").slice(0, 2);
   const tiles = [...by("reps").slice(0, 6 - holds.length), ...holds];
   if (tiles.length) {
@@ -245,7 +265,7 @@ function drawTotals(stats, data) {
 }
 function drawLadder(g, {family, here}, y) {
   const plain = s => s.toLowerCase().replace(/-/g, ""), words = family.name.split(/\s+/).map(plain), middle = y + 56, w = WIDTH / family.steps.length;
-  const short = name => name.split(/\s+/).filter(x => !words.includes(plain(x))).join(" ").replace(/^Advanced\b/i, "Adv.") || name;
+  const short = name => name.replace(/\s*\(.*?\)/g, "").split(/\s+/).filter(x => !words.includes(plain(x))).join(" ").replace(/^Advanced\b/i, "Adv.") || name;
   heading(g, `${translate(family.name)}: progressions`, y);
   g.fillStyle = "rgba(255,255,255,0.18)";
   g.fillRect(LEFT + w / 2, middle - 1, WIDTH - w, 2);
