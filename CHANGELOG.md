@@ -4,6 +4,9 @@ All notable changes to Setwright. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Changed
+- The phone dialog says what to do when the page does not open on the phone.
+
 ## [1.1.0] - 2026-12-28
 
 ### Added

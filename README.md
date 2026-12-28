@@ -114,6 +114,8 @@ Setwright is a small Python program without third-party libraries. The interface
 
 **The phone screen turns off or stays silent.** Tap the page once, so the browser lets it keep the screen on. Sounds are off on the phone until you switch them on in the menu (•••), and an iPhone has to be unlocked and not on silent. If the screen still turns off, choose a longer auto-lock time.
 
+**The phone does not connect at all.** Windows probably treats your Wi-Fi as a public network. At home, open Windows Settings, *Network & internet*, *Wi-Fi*, the properties of your network, and choose *Private network*. Guest networks often block connections between devices.
+
 **The phone finds nothing the next day.** Your router may have given the PC a new address. Open **Phone** and scan the code again, or give the PC a fixed address in the router.
 
 **Does it sync between PCs?** No. If your Documents folder is in OneDrive, your data is backed up there. Use it on one PC at a time.

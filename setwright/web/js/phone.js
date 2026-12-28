@@ -81,6 +81,7 @@ function showDialog() {
   box.innerHTML = `${link.error ? `<div class="note stop">${esc(link.error)}</div>` : ""}<div class="connect"><div id="phone-code"></div><div class="stack">
       <div class="note ${connected ? "up" : ""}" role="status">${connected ? "<b>Your phone is connected.</b> You can close this message." : "Waiting for your phone …"}</div>
       <ol><li>Connect the phone to the same Wi-Fi as this PC.</li><li>Scan the code with the camera and open the link.</li><li>Add the page to your home screen, so you find it again next time.</li></ol>
+      <p class="dim small">Page does not open? Set your home Wi-Fi to <b>Private network</b> in the Windows settings.</p>
       <p class="dim small">The code stays valid. Anyone in your network who has it can see and control the workout, but cannot open your files.</p></div></div>
     <div class="buttons"><button class="primary" data-do="close">Close</button><button id="phone-new">New code</button><span class="grow"></span><button id="phone-off">Switch off</button></div>`;
   if (link.url) {
