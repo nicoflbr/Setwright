@@ -10,6 +10,7 @@ Everything is in `Documents\Setwright`:
 | `journal.csv` | Pain right after and a day later, where, notes |
 | `plan-changes.csv` | Changed exercises, so goals count from the current step |
 | `settings.json` | Settings |
+| `phone.json` | Whether the phone connection is on, and its secret key |
 | `progressions.json` | Optional, your own progressions and totals |
 | `glossary.json` | Optional, words to replace on story images |
 | `Backups` | The plan file before each of the last 60 changes, and the log before a workout is deleted |

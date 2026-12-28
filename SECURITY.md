@@ -11,5 +11,6 @@ Please **do not open a public issue**. Report it privately through GitHub: [Repo
 Especially interesting:
 
 - the local server (`127.0.0.1`) being reachable or abusable from another device or from a web page,
+- the phone connection answering without its key, or giving access to more than the running workout,
 - phone sharing giving away anything but the one image, or staying open for longer than ten minutes,
 - plan or log files that make Setwright run or overwrite something unexpected.

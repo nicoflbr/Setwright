@@ -14,6 +14,7 @@ Setwright guides you through your workout, times every rest and hold, and shows 
 <p align="center">
   <a href="https://nicoflbr.github.io/Setwright/">Website</a> ·
   <a href="#quick-start">Quick start</a> ·
+  <a href="#why-setwright">Why Setwright</a> ·
   <a href="#features">Features</a> ·
   <a href="#faq">FAQ</a> ·
   <a href="#privacy">Privacy</a> ·
@@ -22,9 +23,34 @@ Setwright guides you through your workout, times every rest and hold, and shows 
 
 ![A running workout: current exercise, set, rest timer and last results](docs/images/workout.png)
 
+## Why Setwright
+
+Most training apps live on a phone, behind an account, with your plan locked inside. Setwright turns that around: the PC does the work, the plan is a file you own, and the phone is an optional remote.
+
+What you will rarely find in one program:
+
+- **Your Excel file is the plan.** Not an import and not an export: app and Excel work on the same workbook, and your formatting stays.
+- **PC and phone as one.** Big screen across the room, phone in your hand, both live on the same workout. No app to install, no account, no cloud in between.
+- **Made for holds as well as reps.** Seconds are real results: a countdown to get into position, a tone at the target, and ladders from tuck to full planche.
+- **It tells you when to move on.** Goals count only at the same weight and the same target, so a trend means something.
+- **A coach that has to ask.** Claude can review your plan, but every change is shown first and nothing is sent unless you start it.
+
+| | Setwright | Typical phone app | Plain spreadsheet |
+|---|---|---|---|
+| Guides you set by set, with rest and hold timers | ✅ | Usually, holds less often | ❌ |
+| Plan stays an ordinary Excel file | ✅ | Rarely | ✅ |
+| Works without account and cloud | ✅ | Some | ✅ |
+| Follow the workout on PC and phone at once | ✅ | Rarely | ❌ |
+| Free, without locked features | ✅ | Some | ✅ |
+| Works at the gym without your PC | ❌ | ✅ | With effort |
+| Exercise videos, friends, watch app | ❌ | Often | ❌ |
+
+**When something else fits better:** if you train in a gym away from your PC, or want videos, a community or a watch app, take a phone app. Setwright is for people who train near a computer and want to own their plan and their numbers.
+
 ## Features
 
 - **Guided workouts.** One screen with the exercise, target, cue, last result and best. Press <kbd>Space</kbd> after a set: it is logged and the rest timer starts.
+- **Your phone as a remote.** Scan a QR code once and see the exercise, the rest and what comes next on your phone. Log sets, change reps and weight, start and finish there. The PC only has to be on.
 - **Timers you can hear.** Rest timer with a countdown, hold timer for planks and planches with time to get into position, stopwatch, and the time per block and workout.
 - **Plan editor, Excel inside.** Build plans in the app with blocks, supersets, rests and notes, or edit the same `.xlsx` file in Excel. Your formatting stays, and every save makes a backup.
 - **Clear progression.** Every exercise has a goal, such as 3 × 12. Reach it twice in a row and Setwright tells you to move on.
@@ -33,6 +59,8 @@ Setwright guides you through your workout, times every rest and hold, and shows 
 - **Story images.** A clean 1080 × 1920 picture of your workout or your all-time stats, saved, copied or sent to your phone by QR code. Pain and notes are never on it.
 - **Coach (optional).** Claude reviews your plan and results and suggests changes. You approve each one.
 - **Nothing gets lost.** A running workout survives closing the window, and results are kept until they are safely on disk.
+
+<p align="center"><img src="docs/images/phone.png" alt="Setwright on the phone: current exercise, rest timer and the whole plan" width="760"></p>
 
 | Plan editor | Exercise history |
 |---|---|
@@ -49,6 +77,8 @@ Setwright guides you through your workout, times every rest and hold, and shows 
 2. **Pick a plan.** Three starter plans are included. Change them under **Plans** or create your own.
 3. **Press Space** to start, and again after every set. <kbd>?</kbd> shows all keys.
 
+**With your phone:** click **Phone** at the top, then **Connect a phone**, and scan the code. PC and phone have to be in the same Wi-Fi, and Windows may ask once: allow private networks. Add the page to your home screen to find it again.
+
 **Requirements:** Windows 10 or 11 (64 bit) with Microsoft Edge or Google Chrome for the app window. Excel is not needed.
 
 **Update:** run the setup of the new version, plans and log stay. **Uninstall:** Windows Settings, *Apps*, *Setwright*. It removes the program completely and asks whether to keep your plans and log.
@@ -62,6 +92,7 @@ flowchart LR
     A["Plans.xlsx<br>one sheet per plan"] <-->|read and edit| B["Setwright<br>local server on 127.0.0.1"]
     B <--> C["App window"]
     B <--> D["CSV log<br>workouts, sets, journal"]
+    C <-->|"your Wi-Fi only, off by default"| H["Phone<br>remote control"]
     C --> E["Story image"]
     E -.->|QR code, your Wi-Fi only| F["Phone"]
     B -.->|only when you ask| G["Claude Code<br>plan review"]
@@ -79,7 +110,13 @@ Setwright is a small Python program without third-party libraries. The interface
 
 **Why does a trend start again with a new weight?** Because 8 reps with 20 kg are not worse than 12 with 16 kg. Every weight has its own trend.
 
-**Does it sync or run on my phone?** No. It is made for a PC near your training spot. If your Documents folder is in OneDrive, your data is backed up there. Use it on one PC at a time.
+**Can I use it on my phone?** As a second screen and remote control, yes: in the same Wi-Fi while Setwright is open on your PC. The phone does not work on its own, for example at the gym.
+
+**The phone screen turns off or stays silent.** Tap the page once, so the browser lets it keep the screen on. Sounds are off on the phone until you switch them on in the menu (•••), and an iPhone has to be unlocked and not on silent. If the screen still turns off, choose a longer auto-lock time.
+
+**The phone finds nothing the next day.** Your router may have given the PC a new address. Open **Phone** and scan the code again, or give the PC a fixed address in the router.
+
+**Does it sync between PCs?** No. If your Documents folder is in OneDrive, your data is backed up there. Use it on one PC at a time.
 
 **The phone cannot open the QR code link.** PC and phone have to be in the same Wi-Fi, and Windows must allow Setwright in private networks. Guest networks often block connections between devices.
 
@@ -87,7 +124,7 @@ Setwright is a small Python program without third-party libraries. The interface
 
 ## Privacy
 
-No account, no telemetry, no cloud. Setwright only listens on your own PC. Two functions share something, and only when you start them: sending an image to your phone in your own Wi-Fi, and the coach, which sends plan, results and journal notes to Anthropic through your own Claude Code. Details in [PRIVACY.md](PRIVACY.md).
+No account, no telemetry, no cloud. Three functions share something, and only after you switch them on or start them: the phone connection and sending an image to your phone, both in your own Wi-Fi, and the coach, which sends plan, results and journal notes to Anthropic through your own Claude Code. Details in [PRIVACY.md](PRIVACY.md).
 
 ## Documentation
 

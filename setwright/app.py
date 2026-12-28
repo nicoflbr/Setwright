@@ -67,7 +67,10 @@ def open_window(url):
     profile = cache_folder() / "Window"
     profile.mkdir(parents=True, exist_ok=True)
     return subprocess.Popen([str(browser), "--app=" + url, "--user-data-dir=" + str(profile), "--no-first-run",
-                             "--no-default-browser-check", "--disable-sync", "--disable-background-mode", "--window-size=1240,940"])
+                             "--no-default-browser-check", "--disable-sync", "--disable-background-mode", "--window-size=1240,940",
+                             # The phone controls the workout while this window is hidden, sounds included.
+                             "--disable-background-timer-throttling", "--disable-backgrounding-occluded-windows",
+                             "--disable-renderer-backgrounding", "--autoplay-policy=no-user-gesture-required"])
 
 
 def _close_window(process):
@@ -127,6 +130,7 @@ def main(arguments=None):
         running = server.start(api, options.port)
     except OSError:
         raise RuntimeError("Port %d is used by another program. Close it, or start Setwright with --port and another number." % options.port)
+    api.phone.start()
     try:
         if options.serve:
             while not api.quit.wait(1):
@@ -134,6 +138,7 @@ def main(arguments=None):
         else:
             _wait(api, open_window(url))
     finally:
+        api.phone.stop()
         running.shutdown()
         running.server_close()
 

@@ -1,12 +1,12 @@
 // The Train view: choosing a plan, running a workout step by step, finishing and saving it.
 import {$, $$, actions, ago, api, app, baseName, clock, closeDialog, day, esc, fail, goalReached, goalText, html, isNumber, load, loadState,
   memory, minutes, num, openDialog, parseSets, picked, planned, plural, scale, setText, toast, toNumber, unit, ask} from "./core.js";
-import {isResting, resetRest, restCard, restText, startRest, stopHold, tickHold, tickRest, toggleHold, useDefaultRest, wakeAudio} from "./timers.js";
+import {addRest, isHolding, isResting, resetRest, restCard, restText, startRest, stopHold, tickHold, tickRest, timerState, toggleHold, useDefaultRest, wakeAudio} from "./timers.js";
 import {coachDialog} from "./coach.js";
 import {storyDialog} from "./story.js";
 
 let S = memory("session");  // the running workout, survives closing the window
-let chosen = memory("plan"), chosenToday = false, wake = null;
+let chosen = memory("plan"), chosenToday = false, wake = null, saved = null;
 const openBlocks = new Set();
 export const running = () => S;
 
@@ -14,7 +14,7 @@ const plans = () => app.state.plans;
 const plan = () => plans().find(p => p.name === chosen) || plans()[0] || null;
 const step = () => S.steps[S.i];
 const isExercise = s => s && s.type === "exercise";
-const keep = () => memory("session", S);
+const keep = () => { memory("session", S); app.touched(); };
 useDefaultRest(() => S && !S.done && step().rest);
 
 // Plans named after weekdays ("Mon Planche", "Beine (Di oder Do)") are preselected on their day.
@@ -58,6 +58,7 @@ function start() {
   if (S || !p || !p.steps.length) return;
   S = {plan: p.name, infos: p.infos, steps: p.steps, blocks: p.blocks.map(b => ({...b, seconds: 0})), start: Date.now(), pausedAt: null, pausedMs: 0,
     i: 0, set: 0, blockFrom: 0, done: false, values: {}, weights: {}, notes: []};
+  saved = null;
   S.entry = suggestion();
   wakeAudio();
   keepAwake(true);
@@ -123,18 +124,28 @@ function change(by) {
   if (!S || S.done || !isExercise(step())) return;
   S.entry = Math.max(0, (S.entry ?? step().value ?? 0) + by);
   keep();
-  $("#entry").value = S.entry;
+  if ($("#entry")) $("#entry").value = S.entry;
+  showHit();
+}
+function setWeight(text) {
+  // The same exercise further down (the other sets of a superset) uses the new weight, too.
+  const name = baseName(step().name), before = step().weight;
+  S.steps.forEach((s, i) => { if (i >= S.i && isExercise(s) && baseName(s.name) === name && s.weight === before) S.weights[i] = text.trim(); });
+  keep();
   showHit();
 }
 const weightOf = (s, i) => S.weights[i] ?? s.weight;
 const sameWeight = (s, i) => toNumber(weightOf(s, i)) === toNumber(s.weight);
-function showHit() {
-  const el = $("#hit"), s = step(), v = S.entry;
-  if (!el) return;
-  const parts = [];
+function hits() {
+  const s = step(), v = S.entry, parts = [];
   if (v != null && s.main && s.goal && v >= s.goal.value) parts.push("On goal");
   if (v != null && s.history && sameWeight(s, S.i) && v > s.history.best) parts.push(`New best (was ${num(s.history.best)})`);
-  setText(el, parts.join(" · "));
+  return parts.join(" · ");
+}
+function showHit() {
+  const el = $("#hit");
+  if (!el) return;
+  setText(el, hits());
   el.className = "good";
 }
 
@@ -157,11 +168,11 @@ export function renderTrain() {
 }
 const stable = p => p.steps.filter(s => isExercise(s) && s.main && s.streak >= 2);
 
+const lastDone = name => { const w = (app.cache.workouts || []).find(x => x.plan === name); return w ? ago(w.date) + ", " + minutes(w.seconds) : "not done yet"; };
 function idleView() {
   const p = plan(), j = app.state.journal, due = app.state.settings.journal && j.due, last = j.entries[0], limit = app.state.settings.pain_limit;
   if (!p) return `<div class="empty"><h1>No plan yet</h1><p>Create your first plan to start training.</p><button class="primary" data-do="view" data-view="plans">Create a plan</button></div>`;
   const pain = last ? Math.max(+last.pain || 0, +last.pain_24h || 0) : 0, up = stable(p), n = p.steps.filter(isExercise).length;
-  const lastDone = name => { const w = (app.cache.workouts || []).find(x => x.plan === name); return w ? ago(w.date) + ", " + minutes(w.seconds) : "not done yet"; };
   return `<div class="stack">`
     + (due ? `<div class="note"><b>How does ${esc(due.where) || "your body"} feel a day after ${esc(due.plan)}?</b> <span class="dim">0 is no pain${due.pain !== "" ? `, right after it was ${esc(due.pain)}` : ""}.</span>
         <div class="scale">${scale("pain-24h", null)}<button class="wide" data-do="pain-24h" data-n="">Don't know</button></div></div>` : "")
@@ -245,6 +256,7 @@ export function tick() {
 // Fills in what needs the workout list, after the page is already there.
 export async function loadTrainExtras() {
   const list = app.cache.workouts ??= await api("workouts");
+  app.touched();
   if (S || app.view !== "train") return;
   $$("[data-last]").forEach(el => { const w = list.find(x => x.plan === el.dataset.last); el.textContent = w ? `${ago(w.date)}, ${minutes(w.seconds)}` : "not done yet"; });
   const monday = new Date();
@@ -276,33 +288,39 @@ function finishDialog() {
     ${journal ? `<div class="label">Pain right now (0 is none)</div><div class="scale" id="pain">${scale("pick", null)}</div><p><input id="where" style="width:100%" value="${esc(lastWhere)}" placeholder="Where? For example: elbow" aria-label="Where does it hurt"></p>` : ""}
     <textarea id="notes" rows="2" placeholder="Notes" aria-label="Notes">${esc(S.notes.join("\n"))}</textarea>
     <div class="buttons"><button class="primary large" id="save">Save workout</button><button data-do="close">Keep training</button><span class="grow"></span><button class="danger" id="discard">Discard</button></div>`);
-  $("#save", d).onclick = () => finish(d);
+  $("#save", d).onclick = () => {
+    $("#save", d).disabled = true;
+    return finish($$("input[data-step]", d).map(input => ({i: +input.dataset.step, text: input.value})),
+      {pain: $("#pain", d) ? picked($("#pain", d)) : "", where: $("#where", d)?.value || "", notes: $("#notes", d).value});
+  };
   $("#discard", d).onclick = async () => {
     closeDialog();
     if (await ask("Discard this workout?", "Nothing of it will be saved.", "Discard", {danger: true})) end();
   };
 }
-async function finish(d) {
-  $("#save", d).disabled = true;
+/** results: [{i: step, text: "12/10/8"}], feedback: {pain, where, notes} */
+async function finish(results, feedback) {
   closeBlock();
-  const sets = $$("input[data-step]", d).map(input => ({i: +input.dataset.step, text: input.value})).filter(x => /\d/.test(x.text)).map(({i, text}) => {
+  const sets = results.filter(x => /\d/.test(x.text)).map(({i, text}) => {
     const s = S.steps[i];
     return {step: s, same: sameWeight(s, i), values: parseSets(text), block: S.blocks[s.block].name, name: s.name, weight: weightOf(s, i), target: planned(s), sets: text, unit: s.unit, per_side: s.per_side};
   });
   const done = {plan: S.plan, start_ms: S.start, total: Math.round(activeMs() / 1000), blocks: S.blocks.filter(b => b.seconds >= 1).map(b => ({name: b.name, target: b.target, seconds: Math.round(b.seconds)})),
-    sets: sets.map(({step: _, same, values, ...rest}) => rest), pain: $("#pain", d) ? picked($("#pain", d)) : "", where: $("#where", d)?.value || "", notes: $("#notes", d).value};
+    sets: sets.map(({step: _, same, values, ...rest}) => rest), ...feedback};
   const goals = [...new Set(sets.filter(x => x.same && x.step.main && x.step.goal && goalReached(x.step.goal, x.values)).map(x => baseName(x.name)))];
   const records = sets.filter(x => x.same && x.step.main && x.step.history && Math.max(...x.values, 0) > x.step.history.best)
     .map(x => ({name: baseName(x.name), value: Math.max(...x.values), before: x.step.history.best, unit: x.unit}));
   const again = [...new Set(sets.filter(x => goals.includes(baseName(x.name)) && x.step.streak >= 1).map(x => x.name))];
   // Kept until the server has confirmed it, so a workout cannot get lost.
   memory("unsaved", [...(memory("unsaved") || []), done]);
-  const start = new Date(S.start);
+  const start = new Date(S.start), seconds = done.total, count = sets.reduce((a, x) => a + x.values.length, 0);
   end();
   const error = await sendUnsaved();
-  const seconds = done.total;
+  saved = {id: +start, title: error ? "Not saved yet" : "Workout saved", text: `${done.plan}, ${clock(seconds)}, ${plural(count, "set")}`, goals, records: records.map(r => `${r.name} ${num(r.value)}`),
+    warning: error ? "The workout is kept and will be saved at the next start of Setwright." : +done.pain >= app.state.settings.pain_limit ? `Pain ${done.pain} of 10. Consider half the volume next time for what hurts.` : ""};
+  app.touched();
   openDialog(`<h2>${error ? "Not saved yet" : "Workout saved"}</h2>${error ? `<div class="note stop">${esc(error)} The workout is kept and will be saved at the next start.</div>` : ""}
-    <p>${esc(done.plan)}, <b>${clock(seconds)}</b>, ${plural(sets.reduce((a, x) => a + x.values.length, 0), "set")}</p>
+    <p>${esc(done.plan)}, <b>${clock(seconds)}</b>, ${plural(count, "set")}</p>
     ${+done.pain >= app.state.settings.pain_limit ? `<div class="note stop">Pain ${done.pain} of 10. Consider half the volume next time for what hurts.</div>` : ""}
     ${goals.length ? `<p class="good">Goal reached: ${goals.map(esc).join(", ")}</p>` : ""}${records.length ? `<p>New best: ${records.map(r => `${esc(r.name)} <b>${num(r.value)}</b> <span class="dim">(was ${num(r.before)})</span>`).join(", ")}</p>` : ""}
     <table>${done.blocks.map(b => `<tr><td>${esc(b.name)}</td><td class="right">${clock(b.seconds)}</td></tr>`).join("")}</table>
@@ -341,6 +359,56 @@ export function refreshRunning() {
   if (p) S.steps.forEach(s => { const fresh = p.steps.find(x => x.type === s.type && x.name === s.name && x.weight === s.weight); if (fresh) s.history = fresh.history; });
 }
 
+// ---------- the phone ----------
+const position = () => `${S.start}:${S.i}:${S.set}:${S.done ? 1 : 0}`;
+const brief = (s, i) => ({name: s.name, type: s.type, plan: s.type === "rest" ? (s.rest ? s.rest + " sec" : "") : planned(s), load: isExercise(s) ? load(i == null ? s.weight : weightOf(s, i)) : ""});
+/** Everything the phone page shows. Times are absolute here and turned into ages on the way. */
+export function snapshot() {
+  if (!app.state) return null;
+  if (!S) return {running: false, selected: plan()?.name, saved, plans: plans().filter(p => p.steps.length).map(p => ({name: p.name, exercises: plural(p.steps.filter(isExercise).length, "exercise"), last: app.cache.workouts ? lastDone(p.name) : ""}))};
+  const s = step(), exercise = isExercise(s), following = S.steps[S.i + 1], h = s.history, again = exercise && S.set < s.sets - 1;
+  return {running: true, id: S.start, at: position(), plan: S.plan, done: S.done, paused: !!S.pausedAt, clock: {start: S.start + S.pausedMs, stopped: S.pausedAt},
+    block: S.blocks[s.block].name, i: S.i, n: S.steps.length, type: s.type, name: s.name, target: s.type === "rest" ? "" : s.target, per_side: !!s.per_side, notes: s.notes || "",
+    set: S.set, sets: s.sets || 1, entry: S.entry, fallback: s.value, seconds: s.unit === "sec", load: exercise ? weightOf(s, S.i) || "" : "", unit: app.state.settings.weight_unit,
+    goal: exercise && s.main && s.goal ? {text: goalText(s), value: s.goal.value} : null, best: exercise && h && sameWeight(s, S.i) ? h.best : null,
+    last: exercise && h ? `${h.last_sets.map(v => num(v)).join(" / ")}, ${ago(h.last_date)}` : "", ready: exercise && s.main && s.streak >= 2, can_hold: exercise && s.unit === "sec" && !!s.value,
+    next: S.done ? null : again ? {name: `Set ${S.set + 2} of ${s.sets}`, plan: s.target, load: load(weightOf(s, S.i)), type: "set"} : following ? brief(following, S.i + 1) : null,
+    steps: S.steps.map((x, i) => ({...brief(x, i), block: S.blocks[x.block].name, result: (S.values[i] || []).filter(v => v != null).map(v => num(v)).join(" / ")})),
+    journal: app.state.settings.journal, where: app.state.journal.entries.find(e => e.where)?.where || "", notes_taken: S.notes.join("\n"), ...timerState()};
+}
+/** A tap on the phone. "at" says what the phone was showing: a late or repeated tap must not log the next set as well. */
+export function remote(c) {
+  if (c.do === "start") {
+    if (S || !plans().some(p => p.name === c.plan && p.steps.length)) return;
+    chosen = c.plan;
+    memory("plan", chosen);
+    if (app.view !== "train") toast(`${c.plan} was started on your phone.`);
+    return start();
+  }
+  if (!S) return;
+  const here = c.at === position(), value = c.value;
+  const result = v => { if (isExercise(step()) && !S.done && (v === null || Number.isFinite(v) && v >= 0 && v < 1e5)) S.entry = v; };
+  switch (c.do) {
+    case "next": case "skip":
+      if (!here || S.done) return;
+      if (c.do === "next" && value !== undefined) result(value);
+      return next(c.do === "next");
+    case "back": return here ? back() : undefined;
+    case "entry": if (here) { result(value); keep(); renderTrain(); } return;
+    case "weight": if (here && isExercise(step()) && !S.done && typeof value === "string") { setWeight(value.slice(0, 40)); renderTrain(); } return;
+    case "pause": return !!S.pausedAt === !!value ? undefined : pause();
+    case "hold": return isHolding() === !!value || value && !here ? undefined : actions.hold();
+    case "rest-add": return Number.isFinite(value) && Math.abs(value) <= 60 ? addRest(value) : undefined;
+    case "rest-stop": return resetRest();
+    case "jump": return Number.isInteger(value) ? goTo(value) : undefined;
+    case "note": if (typeof value === "string" && value.trim()) { S.notes.push((S.done ? "" : baseName(step().name) + ": ") + value.trim()); keep(); renderTrain(); } return;
+    case "finish":
+      if (c.id !== S.start) return;
+      return finish(S.steps.map((s, i) => ({i, text: isExercise(s) ? (S.values[i] || []).filter(v => v != null).join("/") : ""})),
+        {pain: /^(10|\d)$/.test(c.pain) ? c.pain : "", where: String(c.where || ""), notes: String(c.notes || "")});
+  }
+}
+
 Object.assign(actions, {
   next: () => next(), skip: () => next(false), back, pause, less: () => change(-1), more: () => change(1), note: noteDialog, finish: finishDialog,
   hold: () => { if (S && !S.done && isExercise(step()) && step().unit === "sec" && step().value) toggleHold(step().value); },
@@ -360,11 +428,5 @@ Object.assign(actions, {
 document.addEventListener("input", e => {
   if (!S || S.done) return;
   if (e.target.id === "entry") { S.entry = toNumber(e.target.value); keep(); showHit(); }
-  if (e.target.id === "load") {
-    // The same exercise further down (the other sets of a superset) uses the new weight, too.
-    const name = baseName(step().name), before = step().weight;
-    S.steps.forEach((s, i) => { if (i >= S.i && isExercise(s) && baseName(s.name) === name && s.weight === before) S.weights[i] = e.target.value.trim(); });
-    keep();
-    showHit();
-  }
+  if (e.target.id === "load") setWeight(e.target.value);
 });

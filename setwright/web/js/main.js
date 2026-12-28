@@ -2,6 +2,7 @@
 import {$, $$, actions, api, app, fail, loadState, openDialog, toast} from "./core.js";
 import {isDirty, leaveEditor, renderPlans} from "./editor.js";
 import {renderHistory} from "./history.js";
+import {connectPhone} from "./phone.js";
 import {renderProgress} from "./progress.js";
 import {renderSettings} from "./settings.js";
 import {storyDialog} from "./story.js";
@@ -22,6 +23,7 @@ async function show(view, argument) {
 async function reload() {
   await loadState();
   refreshRunning();
+  app.touched();
   if (!isDirty()) await views[app.view]();
 }
 app.changed = text => { toast(text); reload().catch(fail); };
@@ -86,6 +88,7 @@ setInterval(tick, 200);
   showSound();
   refreshRunning();
   await show("train");
+  connectPhone();
   if (running()) toast("Your workout is still running.");
   const problem = await sendUnsaved();
   if (problem) toast("An earlier workout is not saved yet: " + problem, {error: true});

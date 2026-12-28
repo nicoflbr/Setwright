@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Setwright">
+<title>Setwright</title>
+<link rel="icon" href="/icon.png" type="image/png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="stylesheet" href="/phone.css">
+<script type="module" src="/js/phone-page.js"></script>
+</head>
+<body>
+<header><span id="where">Setwright</span><b id="total"></b><button id="menu" aria-label="Menu">•••</button></header>
+<div id="offline" role="status" hidden></div>
+<main id="view" class="message"><p>Connecting …</p></main>
+<div id="next"></div>
+<footer id="actions"></footer>
+<dialog id="sheet"></dialog>
+<div id="hint" role="status" aria-live="polite" hidden></div>
+<video id="awake" src="/awake.mp4" playsinline preload="none" title="Keeps the screen on" aria-hidden="true"></video>
+</body>
+</html>

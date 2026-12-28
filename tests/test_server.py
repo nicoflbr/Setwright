@@ -85,7 +85,7 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(first.endswith("a b.png") and second.endswith("a b (2).png"), (first, second))
 
     def test_phone_share(self):
-        offer = self.api.phone.offer("Story", PNG, 0, "127.0.0.1")
+        offer = self.api.image_share.offer("Story", PNG, 0, "127.0.0.1")
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         self.assertIn(b"Story image", opener.open(offer["url"], timeout=5).read())
         self.assertTrue(opener.open(offer["url"] + ".png", timeout=5).read().startswith(share.PNG))

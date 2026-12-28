@@ -16,9 +16,10 @@ DEFAULTS = {
     "coach": True,
     "coach_profile": "",
     "share_port": 47822,
+    "phone_port": 47823,
 }
 CHOICES = {"weight_unit": ("kg", "lb"), "prefill": ("target", "last", "empty")}
-RANGES = {"hold_countdown": (0, 60), "pain_limit": (1, 10), "share_port": (1024, 65535)}
+RANGES = {"hold_countdown": (0, 60), "pain_limit": (1, 10), "share_port": (1024, 65535), "phone_port": (1024, 65535)}
 
 
 def _valid(key, value):

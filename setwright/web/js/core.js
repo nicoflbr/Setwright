@@ -1,6 +1,6 @@
 // Shared basics: server calls, formatting, dialogs, messages and the registry of button actions.
 
-export const app = {state: null, view: "train", cache: {}};
+export const app = {state: null, view: "train", cache: {}, touched() {}};  // touched: something the phone shows has changed
 export const actions = {};  // name -> function(element), called for clicks on [data-do=name]
 
 export const $ = (selector, root = document) => root.querySelector(selector);

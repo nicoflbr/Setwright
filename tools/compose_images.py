@@ -22,6 +22,18 @@ def stories():
     canvas.save(IMAGES / "story-images.png", optimize=True)
 
 
+def phone():
+    width, height, gap = 390, 780, 36
+    canvas = Image.new("RGB", (3 * width + 4 * gap, height + 2 * gap), "#101010")
+    corners = Image.new("L", (width, height), 0)
+    ImageDraw.Draw(corners).rounded_rectangle((0, 0, width - 1, height - 1), 34, fill=255)
+    for i, name in enumerate(("phone-exercise.png", "phone-rest.png", "phone-overview.png")):
+        image = Image.open(IMAGES / name).convert("RGB").resize((width, height), Image.LANCZOS)
+        canvas.paste(image, (gap + i * (width + gap), gap), corners)
+        (IMAGES / name).unlink()
+    canvas.save(IMAGES / "phone.png", optimize=True)
+
+
 def social_preview():
     canvas = Image.new("RGB", (1280, 640), "#000")
     draw = ImageDraw.Draw(canvas)
@@ -37,4 +49,5 @@ def social_preview():
 
 if __name__ == "__main__":
     stories()
+    phone()
     social_preview()

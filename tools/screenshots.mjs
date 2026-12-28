@@ -8,7 +8,9 @@ import {join} from "node:path";
 const root = join(import.meta.dirname, ".."), work = mkdtempSync(join(tmpdir(), "setwright-")), data = join(work, "data"), PORT = 47995, DEBUG = 47996;
 const url = `http://127.0.0.1:${PORT}/`, wait = ms => new Promise(r => setTimeout(r, ms));
 execFileSync("python", ["tools/demo_data.py", data], {cwd: root, stdio: "inherit"});
-const server = spawn("python", ["-m", "setwright", "--serve", "--port", PORT, "--data", data], {cwd: root, stdio: "inherit"});
+// The phone connection stays on this PC here, so Windows does not ask for a firewall rule.
+const serve = `import sys; from setwright import server; api = server.Api(sys.argv[1]); api.phone.address = lambda: "127.0.0.1"; api.settings.update({"phone_port": ${PORT + 2}}); server.start(api, ${PORT}); api.phone.switch(True); api.quit.wait(); api.phone.stop()`;
+const server = spawn("python", ["-c", serve, data], {cwd: root, stdio: "inherit"});
 const edge = spawn("C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", ["--headless=new", `--remote-debugging-port=${DEBUG}`, `--user-data-dir=${join(work, "edge")}`, "--no-first-run", "--mute-audio", "--hide-scrollbars", "about:blank"], {stdio: "ignore"});
 async function until(job) { for (let i = 0; i < 100; i++) { try { const r = await job(); if (r) return r; } catch { /* not ready */ } await wait(150); } throw new Error("Timeout"); }
 
@@ -38,6 +40,21 @@ try {
   await until(() => run(`return !!$("#now .big")`));
   await run(`$("#toasts").innerHTML = ""; await wait(400); $("#toasts").innerHTML = "";`);
   await shot("workout");
+  // The same moment on the phone
+  const {url: link} = await (await fetch(url + "api/phone", {method: "POST", headers: {"X-Setwright": "1"}, body: "{}"})).json();
+  const other = await (await fetch(`http://127.0.0.1:${DEBUG}/json/new?${link}`, {method: "PUT"})).json(), phone = new WebSocket(other.webSocketDebuggerUrl);
+  await new Promise(r => { phone.onopen = r; });
+  const tell = (method, params = {}) => new Promise(ok => { const n = ++id, on = e => { const m = JSON.parse(e.data); if (m.id === n) { phone.removeEventListener("message", on); ok(m.result); } }; phone.addEventListener("message", on); phone.send(JSON.stringify({id: n, method, params})); });
+  await tell("Emulation.setDeviceMetricsOverride", {width: 390, height: 780, deviceScaleFactor: 2, mobile: true});
+  const phoneShot = async name => { await wait(700); writeFileSync(join(root, "docs/images", name + ".png"), Buffer.from((await tell("Page.captureScreenshot", {format: "png"})).data, "base64")); console.log(name); };
+  await phoneShot("phone-rest");
+  await tell("Runtime.evaluate", {expression: `document.querySelector("[data-do=rest-stop]").click()`});
+  await phoneShot("phone-exercise");
+  await tell("Runtime.evaluate", {expression: `document.querySelector("#menu").click(); document.querySelector("[data-do=overview]").click()`});
+  await phoneShot("phone-overview");
+  phone.close();
+  await fetch(`http://127.0.0.1:${DEBUG}/json/close/${other.id}`);
+  await send("Page.bringToFront");
   await run(`localStorage.clear();`);
   await send("Page.reload");
   await until(() => run(`return !!$(".pick")`));

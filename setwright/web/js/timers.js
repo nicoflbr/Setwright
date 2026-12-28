@@ -1,44 +1,21 @@
 // Rest timer, hold timer and their sounds. Sounds are scheduled on the audio clock, so they are on time in a hidden window, too.
 import {$, actions, app, clock, memory, setText} from "./core.js";
+import {holdSounds, restSounds, silence} from "./sound.js";
+
+export {wakeAudio} from "./sound.js";
 
 let rest = memory("rest") || {goal: 120, start: null, before: 0, label: ""};
 let sound = memory("sound") !== false;
-let hold = null, context = null, restTones = [], holdTones = [], fallback = () => null;
+let hold = null, restTones = [], holdTones = [], fallback = () => null;
 export const useDefaultRest = f => { fallback = f; };
 const defaultRest = () => fallback() || memory("rest-default") || 120;
-
-export function wakeAudio() {
-  try {
-    context ??= new AudioContext();
-    if (context.state === "suspended") context.resume();
-  } catch { context = null; }
-  return context;
-}
-function tone(at, length, pitch, volume, list) {
-  const o = context.createOscillator(), g = context.createGain();
-  o.frequency.value = pitch;
-  o.connect(g).connect(context.destination);
-  g.gain.setValueAtTime(0, at);
-  g.gain.linearRampToValueAtTime(volume, at + .01);
-  g.gain.setValueAtTime(volume, at + length - .03);
-  g.gain.linearRampToValueAtTime(0, at + length);
-  o.start(at);
-  o.stop(at + length + .02);
-  list.push(o);
-}
-const silence = list => { list.forEach(o => { try { o.stop(); } catch { /* already over */ } }); list.length = 0; };
 
 const restSeconds = () => (rest.before + (rest.start ? Date.now() - rest.start : 0)) / 1000;
 function planRestTones() {
   silence(restTones);
-  if (!sound || !rest.goal || !rest.start || !wakeAudio()) return;
-  const left = rest.goal - restSeconds();
-  if (left <= 0) return;
-  const end = context.currentTime + left;
-  for (const n of [3, 2, 1]) if (left > n) tone(end - n, .12, 660, .2, restTones);
-  tone(end, .7, 990, .35, restTones);
+  if (sound && rest.goal && rest.start) restSounds(rest.goal - restSeconds(), restTones);
 }
-function changed() { memory("rest", rest); planRestTones(); tickRest(); }
+function changed() { memory("rest", rest); planRestTones(); tickRest(); app.touched(); }
 export function startRest(seconds, label = "Rest") { rest = {goal: seconds, start: Date.now(), before: 0, label}; changed(); }
 export function resetRest() { rest = {goal: defaultRest(), start: null, before: 0, label: ""}; changed(); }
 export function toggleRest() {
@@ -60,6 +37,9 @@ export function restText() {
   const t = restSeconds();
   return rest.goal == null ? clock(t) : t < rest.goal ? clock(Math.ceil(rest.goal - t)) : "+" + clock(t - rest.goal);
 }
+/** For the phone. */
+export const timerState = () => ({rest: rest.start || rest.before ? {goal: rest.goal, start: rest.start, before: rest.before, label: rest.label} : null, hold});
+export const isHolding = () => !!hold;
 export const isResting = () => !!rest.start && rest.goal != null;
 export function tickRest() {
   const card = $("#rest");
@@ -75,18 +55,13 @@ export function tickRest() {
 }
 
 // ---------- hold timer: a countdown to get into position, a start tone and a double tone at the target ----------
-export function stopHold() { silence(holdTones); hold = null; tickHold(); }
+export function stopHold() { silence(holdTones); hold = null; tickHold(); app.touched(); }
 export function toggleHold(target) {
   if (hold) return stopHold();
   const lead = app.state.settings.hold_countdown;
   hold = {start: Date.now() + lead * 1000, target};
-  if (sound && wakeAudio()) {
-    const t = context.currentTime + lead;
-    for (const n of [3, 2, 1]) if (lead >= n) tone(t - n, .12, 660, .2, holdTones);
-    tone(t, .45, 880, .35, holdTones);
-    tone(t + target, .25, 1320, .4, holdTones);
-    tone(t + target + .35, .45, 1320, .4, holdTones);
-  }
+  if (sound) holdSounds(lead, target, holdTones);
+  app.touched();
   tickHold();
 }
 export function tickHold() {

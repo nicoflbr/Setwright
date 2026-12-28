@@ -1,12 +1,15 @@
 # Privacy
 
-Setwright is a free hobby project. Everything stays on your PC, except what you send with the two functions below. There is no account, no telemetry and no update check.
+Setwright is a free hobby project. Everything stays on your PC, except what you send with the functions below. There is no account, no telemetry and no update check.
 
 ## On your PC
 - **Stored in `Documents\Setwright`:** plans, workouts, sets, settings, backups and, if you use the journal, pain values and notes. If your Documents folder is synced by OneDrive or a similar service, that service has these files, too.
 - **Stored in `%LOCALAPPDATA%\Setwright`:** the profile of the app window and an error log.
 - **Delete:** the uninstaller removes the program and the window profile, and asks whether to delete your plans and log.
-- The local server only accepts connections from your own PC and refuses requests from other web pages.
+- The server of the app window only accepts connections from your own PC and refuses requests from other web pages.
+
+## Phone as a remote control (off by default)
+After you click *Connect a phone*, Setwright also listens in your local network while it is open. A phone with the QR code sees your plans' names, the running workout with targets, results, notes and last values, and can control it. It cannot open files, past workouts or settings. The connection is protected by a secret key in the link, but it is not encrypted (HTTP), so use it only in a network you trust. *New code* locks out phones that were connected before, *Switch off* closes the connection. The phone stores only its choices for sound and screen.
 
 ## Sending a story image to your phone
 While a QR code is valid, Setwright offers exactly this one image in your local network, under a random link, unencrypted (HTTP), for at most ten minutes. Anyone in the same network who has the link could open it. Pain values and notes are never on the images.

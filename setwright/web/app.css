@@ -205,3 +205,11 @@ dialog .path { word-break: break-all; }
 @media (max-width: 1080px) { #now .two { grid-template-columns: 1fr; gap: 14px; } .item .fields { grid-template-columns: 26px 1fr 1fr 1fr; } .item .name { grid-column: 2 / -1; } .item .tools { grid-column: 2 / -1; } }
 @media (max-width: 860px) { .train, .editor, .halves, .story { grid-template-columns: minmax(0, 1fr); } .timers, .side { position: static; } header { flex-wrap: wrap; } .frame { max-width: 290px; } .bars, .axis { gap: 2px; } .axis span { min-width: 0; overflow: hidden; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Phone */
+#phone-button.linked { color: var(--good); }
+.connect { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 24px; margin: 14px 0; }
+.connect canvas { width: 230px; border-radius: 12px; }
+.connect .path { word-break: break-all; margin-top: 8px; }
+.connect ol { margin: 0; padding-left: 1.3em; } .connect li { margin-bottom: 8px; }
+@media (max-width: 640px) { .connect { grid-template-columns: 1fr; } }

@@ -26,7 +26,8 @@ The first command fills the folder `demo` with invented workouts, so you never t
 | `setwright/store.py` | CSV log |
 | `setwright/exercises.py`, `stats.py` | Trends, goals, totals, time statistics |
 | `setwright/coach.py`, `share.py` | Plan review, story images |
-| `setwright/web/` | Interface, one JavaScript module per view |
+| `setwright/phone.py` | Phone connection: second server for the local network, passes state and commands |
+| `setwright/web/` | Interface, one JavaScript module per view; `phone.html` and `js/phone-page.js` are the page on the phone |
 | `installer/` | PyInstaller recipe, Inno Setup script, build and test |
 | `tools/` | Demo data, icons, screenshots |
 

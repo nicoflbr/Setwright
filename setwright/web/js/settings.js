@@ -19,7 +19,8 @@ export function renderSettings() {
       ${field("plan_file", "Plan file", "An Excel file with one sheet per plan. Empty: the one in the data folder.", path("plan_file", info.plan_file), true)}
       ${field("image_folder", "Folder for story images", "Empty: Setwright in your Pictures folder", path("image_folder", info.image_folder), true)}
       <div class="field"><span>Data folder<br><span class="dim small" style="word-break:break-all">${esc(info.data_folder)}</span></span><button data-do="open" data-what="data">Open data folder</button></div>
-      ${field("share_port", "Port for phone sharing", "Only open while a QR code is shown", number("share_port", 1024, 65535))}</div>
+      ${field("share_port", "Port for phone sharing", "Only open while a QR code is shown", number("share_port", 1024, 65535))}
+      ${field("phone_port", "Port for the phone during a workout", "Only open while the phone connection is switched on", number("phone_port", 1024, 65535))}</div>
     <div class="card"><h2>Coach</h2><p class="dim">Optional plan reviews by Claude. Needs Claude Code on this PC and your own account. ${s.coach ? info.coach_ready ? `<span class="good">Claude Code was found.</span>` : "Claude Code was not found, so the coach stays hidden." : ""}</p>
       ${field("coach", "Use the coach", "Data is only sent when you ask for a review", check("coach"))}
       ${field("coach_profile", "About you", "Goals, experience, injuries, equipment. Sent along with every review.", `<textarea id="set-coach_profile" data-setting="coach_profile" rows="4" maxlength="4900">${esc(s.coach_profile)}</textarea>`, true)}</div>

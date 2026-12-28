@@ -86,6 +86,7 @@ procedure RemoveData(Folder: String);
 begin
   DeleteFile(Folder + '\Plans.xlsx');
   DeleteFile(Folder + '\settings.json');
+  DeleteFile(Folder + '\phone.json');
   DeleteFile(Folder + '\progressions.json');
   DeleteFile(Folder + '\glossary.json');
   DelTree(Folder + '\workouts*.csv', False, True, False);

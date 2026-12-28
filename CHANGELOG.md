@@ -4,6 +4,16 @@ All notable changes to Setwright. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-28
+
+### Added
+- **Your phone as a remote control.** Scan a QR code and see the exercise, rest and hold timers and what comes next on your phone. Log sets, change reps and weight, take notes, start and finish workouts there. Works in your own Wi-Fi without an app or account, and is off until you switch it on.
+- Sounds on the phone can be switched on separately, and the phone screen stays on during a workout.
+- The PC does not go to sleep while a phone is used in a running workout.
+
+### Changed
+- Timers and sounds stay exact while the app window is hidden or minimized.
+
 ## [1.0.1] - 2026-12-28
 
 ### Added

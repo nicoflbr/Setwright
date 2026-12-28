@@ -2,13 +2,14 @@
 import json
 import mimetypes
 import os
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from setwright import __version__, coach, exercises, plans, share, stats
+from setwright import __version__, coach, exercises, phone, plans, share, stats
 from setwright.files import read_shared
 from setwright.settings import Settings
 from setwright.store import Store, StoreError
@@ -29,7 +30,8 @@ class Api:
         self.folder.mkdir(parents=True, exist_ok=True)
         self.settings = Settings(self.folder)
         self.store = Store(self.folder)
-        self.phone = share.PhoneShare()
+        self.image_share = share.PhoneShare()
+        self.phone = phone.PhoneLink(self.folder, lambda: self.settings["phone_port"])
         self.lock = threading.RLock()
         self.last_ping = time.time()
         self.quit = threading.Event()
@@ -79,7 +81,7 @@ class Api:
         path = self.settings.plan_file
         result = {"version": __version__, "settings": self.settings.values, "plan_file": str(path), "data_folder": str(self.folder),
                   "image_folder": str(self.settings.image_folder), "coach_ready": bool(self.settings["coach"] and coach.find_claude()),
-                  "glossary": self._json_file("glossary.json"), "plans": [], "plan_version": self.plan_version(), "plan_error": None}
+                  "glossary": self._json_file("glossary.json"), "plans": [], "phone": self.phone.status(), "plan_version": self.plan_version(), "plan_error": None}
         try:
             result["plans"] = self._plans()
         except EXPECTED as error:
@@ -121,14 +123,22 @@ class Api:
             "/api/coach": lambda: self.ask_coach(d),
             "/api/coach/apply": lambda: self.apply_coach(d),
             "/api/image/save": lambda: {"file": str(share.save_image(self.settings.image_folder, d.get("name"), d.get("png")))},
-            "/api/image/share": lambda: self.phone.offer(d.get("name"), d.get("png"), self.settings["share_port"]),
+            "/api/image/share": lambda: self.image_share.offer(d.get("name"), d.get("png"), self.settings["share_port"]),
             "/api/settings": lambda: self.settings.update(d),
             "/api/open": lambda: self.open(d.get("what")),
+            "/api/phone": lambda: self.phone.status(),
+            "/api/phone/switch": lambda: self.phone.switch(d["on"], d.get("new_key") is True),
+            "/api/phone/show": lambda: self.phone.show(d["client"], d["state"]),
+            "/api/phone/commands": lambda: self.phone_commands(d),
             "/api/quit": self.quit.set,
         }.get(path)
         if not action:
             return None
         return action() or {}
+
+    def phone_commands(self, d):
+        self.last_ping = time.time()
+        return self.phone.fetch(d["client"], d.get("connected") is True)
 
     def save_plan(self, d):
         name, new_name = d.get("name"), d["new_name"]
@@ -260,6 +270,10 @@ def make_handler(api, port_of):
 class LocalServer(ThreadingHTTPServer):
     allow_reuse_address = False  # on Windows two copies could otherwise share the port unnoticed
     daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], ConnectionError):  # a closed window drops its open question
+            super().handle_error(request, client_address)
 
 
 def start(api, port):
