@@ -1,6 +1,6 @@
 # Your data
 
-Everything is in `Documents\Setwright`:
+Everything is in `Documents\Setwright`, or in the folder you choose under *Settings, Files, Data folder*:
 
 | File | Content |
 |---|---|
@@ -19,7 +19,11 @@ The CSV files open in Excel. If one is open while you train, new rows wait in a 
 
 ## Moving to another PC
 
-Copy the folder `Documents\Setwright` and install Setwright there. To start somewhere else, use `Setwright.exe --data "D:\My folder"`.
+Copy the data folder and install Setwright there. To use another place, change *Data folder* in the settings: a folder that already has Setwright data is taken over as it is, otherwise your data is copied there. To try something for one start only, use `Setwright.exe --data "D:\My folder"`.
+
+## In OneDrive or another synced folder
+
+Choose a folder there in the settings. Close Setwright and wait for the sync to finish before you use it on a second PC: two PCs at the same time create conflicting copies. If the folder is not available at the start, Setwright asks what to do and does not begin with an empty log.
 
 ## Importing old workouts
 
@@ -44,7 +48,7 @@ Plans in another language, images in English? `glossary.json` replaces whole wor
 
 | Option | Effect |
 |---|---|
-| `--data FOLDER` | Another data folder |
+| `--data FOLDER` | Another data folder, for this start only |
 | `--port NUMBER` | Another port, if 47811 is taken |
 | `--serve` | Server only, open `http://127.0.0.1:47811` yourself |
 | `--quit` | Close a running copy |

@@ -4,6 +4,17 @@ All notable changes to Setwright. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-29
+
+### Added
+- **Choose the data folder** (Settings, Files), for example in OneDrive. Setwright copies log, settings and backups there, compares them and goes on in the new place without a restart. The old files stay as a copy. If the folder is not there at the next start, Setwright says so instead of beginning with an empty log.
+
+### Changed
+- **Compare** shows the exercises of the second workout, so two leg days are no longer mixed with push-ups. **All exercises** is one click away. Progressions only appear if there is a new step.
+
+### Fixed
+- A file that OneDrive or a virus scanner holds for a moment no longer counts as open in another program.
+
 ## [1.4.0] - 2026-12-29
 
 ### Added

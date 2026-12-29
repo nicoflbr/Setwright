@@ -1,7 +1,7 @@
 ; Windows installer and uninstaller for Setwright (Inno Setup 6).
 ; Build: installer\build.ps1 (reads the version from setwright\__init__.py, output in build\release).
 ; Installs per user without admin rights to %LOCALAPPDATA%\Programs\Setwright.
-; Plans and logs live in Documents\Setwright, the window profile in %LOCALAPPDATA%\Setwright.
+; Plans and logs live in Documents\Setwright or in the folder chosen in the settings (HKCU\Software\Setwright, DataFolder), the window profile in %LOCALAPPDATA%\Setwright.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -84,6 +84,7 @@ end;
 { Only files that Setwright made are deleted. Anything else in the folder stays, and then the folder does, too. }
 procedure RemoveData(Folder: String);
 begin
+  DeleteFile(Folder + '\Moved to another folder.txt');
   DeleteFile(Folder + '\Plans.xlsx');
   DeleteFile(Folder + '\settings.json');
   DeleteFile(Folder + '\phone.json');
@@ -97,19 +98,33 @@ begin
   RemoveDir(Folder);
 end;
 
+procedure RemoveAll(Folder, Chosen: String);
+begin
+  RemoveData(Folder);
+  if Chosen <> '' then
+    RemoveData(Chosen);
+  RegDeleteValue(HKCU, 'Software\Setwright', 'DataFolder');
+  RegDeleteKeyIfEmpty(HKCU, 'Software\Setwright');
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  Folder: String;
+  Folder, Chosen, Shown: String;
 begin
   if CurUninstallStep <> usUninstall then
     Exit;
   QuitRunning();
   Folder := ExpandConstant('{userdocs}\Setwright');
-  if not DirExists(Folder) then
+  Chosen := '';
+  RegQueryStringValue(HKCU, 'Software\Setwright', 'DataFolder', Chosen);
+  Shown := Folder;
+  if Chosen <> '' then
+    Shown := Chosen;
+  if not DirExists(Folder) and not DirExists(Shown) then
     Exit;
   if UninstallSilent() then begin
     if ExpandConstant('{param:REMOVEDATA|0}') = '1' then
-      RemoveData(Folder);
-  end else if MsgBox(FmtMessage(CustomMessage('AskData'), [Folder]), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-    RemoveData(Folder);
+      RemoveAll(Folder, Chosen);
+  end else if MsgBox(FmtMessage(CustomMessage('AskData'), [Shown]), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    RemoveAll(Folder, Chosen);
 end;

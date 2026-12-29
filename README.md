@@ -101,7 +101,7 @@ flowchart LR
     B -.->|only when you ask| G["Claude Code<br>plan review"]
 ```
 
-Setwright is a small Python program without third-party libraries. The interface is plain HTML and JavaScript in a window of its own. All files are open formats in `Documents\Setwright`, see [Your data](docs/data.md).
+Setwright is a small Python program without third-party libraries. The interface is plain HTML and JavaScript in a window of its own. All files are open formats in `Documents\Setwright` or a folder of your choice, see [Your data](docs/data.md).
 
 ## FAQ
 
@@ -121,7 +121,7 @@ Setwright is a small Python program without third-party libraries. The interface
 
 **The phone finds nothing the next day.** Your router may have given the PC a new address. Open **Phone** and scan the code again, or give the PC a fixed address in the router.
 
-**Does it sync between PCs?** No. If your Documents folder is in OneDrive, your data is backed up there. Use it on one PC at a time.
+**Does it sync between PCs?** Not by itself, but you can put the data folder into OneDrive or another synced folder in the settings. Use it on one PC at a time.
 
 **The phone cannot open the QR code link.** PC and phone have to be in the same Wi-Fi, and Windows must allow Setwright in private networks. Guest networks often block connections between devices.
 

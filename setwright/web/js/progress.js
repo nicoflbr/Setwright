@@ -34,7 +34,7 @@ function overview(s) {
 
 // ---------- two points in time ----------
 const POINTS = {first: "First workout", ago: "Days ago", date: "On a date", today: "Today"};
-let points = {from: {kind: "first"}, to: {kind: "today"}, ...memory("compare")}, asked = 0;
+let points = {from: {kind: "first"}, to: {kind: "today"}, scope: "workout", ...memory("compare")}, asked = 0;
 /** The day a side stands for, as the server wants it. */
 function dayOf({kind, days, date}) {
   if (kind === "first" || kind === "today") return kind;
@@ -71,11 +71,11 @@ function comparison(c) {
     <div class="facts">${facts(d).map(([label, value]) => `<div><span>${label}</span><b>${value}</b></div>`).join("")}</div></div>`;
   const state = (s, u) => `<b>${num(s.best)}${unit(u)}</b>${s.weight ? ` <span class="dim">at ${weight(s.weight)}</span>` : ""}<br><span class="dim small">${day(s.date)}</span>`;
   const list = rows => `<div class="scroll"><table><tr><th>Exercise</th><th class="right">Then</th><th class="right">Now</th><th class="right">Change</th></tr>${rows.map(r => `<tr class="click" tabindex="0" data-do="compared" data-key="${esc(r.key)}"><td>${esc(r.name)}${r.later && r.then ? `<br><span class="dim small">started later</span>` : ""}</td><td class="right">${r.then ? state(r.then, r.unit) : `<span class="dim">–</span>`}</td><td class="right">${state(r.now, r.unit)}</td><td class="right">${changed(r)}</td></tr>`).join("")}</table></div>`;
-  const current = c.exercises.filter(r => r.current), past = c.exercises.filter(r => !r.current), better = current.filter(r => r.change?.trend === "up").length, b = c.between;
+  const all = points.scope === "all", current = c.exercises.filter(r => all ? r.current : r.in_workout), past = all ? c.exercises.filter(r => !r.current) : [], steps = c.ladders.filter(l => l.up && (all || l.in_workout)), better = current.filter(r => r.change?.trend === "up").length, b = c.between;
   return `<div class="halves">${side(c.then)}${side(c.now)}</div>
-    <div class="tiles">${tile("Time between", span(c.days), plural(c.days, "day"))}${tile("Workouts", num(b.workouts, 0), hours(b.seconds))}${tile("Sets", num(b.sets, 0))}${tile("Reps", num(b.reps, 0), "both sides counted")}${b.holds ? tile("Time held", amount(b.holds, "sec")) : ""}</div>
-    ${c.ladders.length ? `<div class="card"><h2>Progressions</h2><p class="dim small">The furthest step trained up to each day.</p><table>${c.ladders.map(l => `<tr><td>${esc(l.name)}</td><td class="right">${l.then ? esc(l.then) : `<span class="dim">not started</span>`}</td><td class="right">${l.up ? `<span class="up">→ ${esc(l.now)}</span>` : `<span class="dim">same step</span>`}</td></tr>`).join("")}</table></div>` : ""}
-    <div class="card"><h2>Exercises</h2><p class="dim small">Best set at the heaviest weight, from the last training up to each day. An exercise that was started later is compared with its own first training.${better ? ` ${better} of ${current.length} improved.` : ""}</p>${current.length ? list(current) : `<p class="dim">No exercise was trained in the 30 days before the second day.</p>`}</div>
+    <div class="tiles">${tile("Time between", span(c.days), c.days < 14 ? "" : plural(c.days, "day"))}${tile("Workouts", num(b.workouts, 0), hours(b.seconds))}${tile("Sets", num(b.sets, 0))}${tile("Reps", num(b.reps, 0), "both sides counted")}${b.holds ? tile("Time held", amount(b.holds, "sec")) : ""}</div>
+    ${steps.length ? `<div class="card"><h2>Progressions</h2><p class="dim small">New steps between the two days.</p><table>${steps.map(l => `<tr><td>${esc(l.name)}</td><td class="right">${l.then ? esc(l.then) : `<span class="dim">not started</span>`}</td><td class="right"><span class="up">→ ${esc(l.now)}</span></td></tr>`).join("")}</table></div>` : ""}
+    <div class="card"><div class="row spread"><h2>Exercises</h2><div class="segmented" role="group" aria-label="Which exercises">${[["workout", "This workout"], ["all", "All exercises"]].map(([id, label]) => `<button data-do="compare-scope" data-scope="${id}" class="${points.scope === id ? "on" : ""}" aria-pressed="${points.scope === id}">${label}</button>`).join("")}</div></div><p class="dim small">${all ? "" : `The exercises of ${esc(c.now.plans.join(", ") || "the workout")} on ${day(c.now.date)}. `}Best set at the heaviest weight, from the last training up to each day. An exercise that was started later is compared with its own first training.${better ? ` ${better} of ${current.length} improved.` : ""}</p>${current.length ? list(current) : `<p class="dim">${all ? "No exercise was trained in the 30 days before the second day." : "Nothing to compare in this workout."}</p>`}</div>
     ${past.length ? `<details class="card"><summary>No longer trained (${past.length})</summary>${list(past)}</details>` : ""}`;
 }
 function setPoint(name, change) {
@@ -136,6 +136,11 @@ Object.assign(actions, {
     const {side, kind} = el.dataset, p = points[side];
     setPoint(side, {kind, days: p.days ?? 30, date: p.date || isoDay(new Date())});
     return renderProgress();
+  },
+  "compare-scope"(el) {
+    points = {...points, scope: el.dataset.scope};
+    memory("compare", points);
+    return showComparison();
   },
   async compared(el) { tab = "exercises"; await actions.exercise(el); },
   "close-exercise"() { chosen = null; return renderProgress(); },

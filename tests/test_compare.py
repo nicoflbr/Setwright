@@ -42,7 +42,7 @@ class CompareTest(unittest.TestCase):
         self.assertTrue(rows["Tuck Planche"]["later"])
         self.assertEqual(rows["Tuck Planche"]["then"]["date"], "2026-02-01")
         self.assertIsNone(rows["Straddle Planche"]["then"])  # done only once, nothing to compare
-        self.assertEqual(result["ladders"], [{"name": "Planche", "then": None, "now": "Straddle Planche", "up": True}])
+        self.assertEqual(result["ladders"], [{"name": "Planche", "then": None, "now": "Straddle Planche", "up": True, "in_workout": True}])
 
     def test_any_day_means_the_last_training_up_to_it(self):
         result, rows = self.rows("2026-02-20", "2026-03-01")
@@ -55,6 +55,11 @@ class CompareTest(unittest.TestCase):
     def test_more_weight_for_fewer_reps_is_neither_better_nor_worse(self):
         found = [entry("2026-01-01", "Row", [12], 10), entry("2026-03-01", "Row", [6], 20)]
         self.assertEqual(self.rows(None, "2026-03-01", found)[1]["Row"]["change"]["trend"], "mixed")
+
+    def test_exercises_of_the_second_workout(self):
+        result, rows = self.rows(None, "2026-02-10", ENTRIES + [entry("2026-01-15", "Curl", [9], 10)])
+        self.assertEqual({n: r["in_workout"] for n, r in rows.items()}, {"Pushups": True, "Curl": False, "Tuck Planche": True})
+        self.assertFalse(self.rows(None, "2026-03-05", [e for e in ENTRIES if "Planche" not in e["name"] or e["date"].month == 2])[0]["ladders"][0]["in_workout"])
 
     def test_no_longer_trained(self):
         self.assertTrue(self.rows(None, "2026-03-31")[1]["Curl"]["current"])

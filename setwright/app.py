@@ -11,8 +11,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-from setwright import APP_NAME, __version__, server
-from setwright.files import documents_folder
+from setwright import APP_NAME, __version__, location, server
 
 PORT = 47811
 BROWSERS = (
@@ -109,9 +108,28 @@ def _wait(api, process, handed_over=8, silence=150, pause=0.5):
         _close_window(process)
 
 
+def ask_for_default(text):
+    """Yes or no in a small window, before there is a window of our own."""
+    return os.name == "nt" and ctypes.windll.user32.MessageBoxW(0, text, APP_NAME, 0x10134) == 6
+
+
+def data_folder(ask=None):
+    """A chosen folder that is not there must never look like an empty log: the drive or OneDrive may not be ready yet."""
+    folder = location.stored()
+    if not folder:
+        return location.default_folder()
+    if location.has_data(folder):
+        return folder
+    text = "Your data folder was not found:\n%s\n\nIs the drive connected, and is OneDrive or your sync program running?" % folder
+    if not ask or not ask(text + "\n\nYes: use the folder in Documents from now on.\nNo: close Setwright and try again later."):
+        raise SystemExit(text if not ask else 0)
+    location.remember(None)
+    return location.default_folder()
+
+
 def main(arguments=None):
     parser = argparse.ArgumentParser(prog="Setwright", description="Local-first strength training tracker")
-    parser.add_argument("--data", help="data folder, instead of Setwright in your Documents folder")
+    parser.add_argument("--data", help="data folder, instead of the one in the settings")
     parser.add_argument("--port", type=int, default=PORT)
     parser.add_argument("--serve", action="store_true", help="only start the server, without a window")
     parser.add_argument("--quit", action="store_true", help="close a running copy")
@@ -125,7 +143,7 @@ def main(arguments=None):
             raise SystemExit("Setwright is already running on port %d." % options.port)
         open_window(url)
         return
-    api = server.Api(options.data or documents_folder() / APP_NAME)
+    api = server.Api(options.data or data_folder(ask_for_default if not options.serve else None), fixed=bool(options.data))
     try:
         running = server.start(api, options.port)
     except OSError:

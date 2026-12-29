@@ -1,5 +1,5 @@
 // The Settings view. Every change is saved at once.
-import {$, api, app, esc, fail, loadState, toast} from "./core.js";
+import {$, actions, api, app, ask, esc, fail, loadState, toast} from "./core.js";
 
 export function renderSettings() {
   const {settings: s, ...info} = app.state;
@@ -18,7 +18,7 @@ export function renderSettings() {
     <div class="card"><h2>Files</h2>
       ${field("plan_file", "Plan file", "An Excel file with one sheet per plan. Empty: the one in the data folder.", path("plan_file", info.plan_file), true)}
       ${field("image_folder", "Folder for story images", "Empty: Setwright in your Pictures folder", path("image_folder", info.image_folder), true)}
-      <div class="field"><span>Data folder<br><span class="dim small" style="word-break:break-all">${esc(info.data_folder)}</span></span><button data-do="open" data-what="data">Open data folder</button></div>
+      ${field("folder", "Data folder", info.data_folder_fixed ? "Set with --data when Setwright was started" : "Log, settings and backups. Can be in OneDrive or another synced folder, but use it on one PC at a time.", `<div class="row"><input class="grow" id="set-folder" value="${esc(info.data_folder)}" spellcheck="false" ${info.data_folder_fixed ? "disabled" : ""}>${info.data_folder_fixed ? "" : `<button data-do="move-data">Move</button>`}<button data-do="open" data-what="data">Open</button></div>`, true)}
       ${field("share_port", "Port for phone sharing", "Only open while a QR code is shown", number("share_port", 1024, 65535))}
       ${field("phone_port", "Port for the phone during a workout", "Only open while the phone connection is switched on", number("phone_port", 1024, 65535))}</div>
     <div class="card"><h2>Coach</h2><p class="dim">Optional plan reviews by Claude. Needs Claude Code on this PC and your own account. ${s.coach ? info.coach_ready ? `<span class="good">Claude Code was found.</span>` : "Claude Code was not found, so the coach stays hidden." : ""}</p>
@@ -26,6 +26,16 @@ export function renderSettings() {
       ${field("coach_profile", "About you", "Goals, experience, injuries, equipment. Sent along with every review.", `<textarea id="set-coach_profile" data-setting="coach_profile" rows="4" maxlength="4900">${esc(s.coach_profile)}</textarea>`, true)}</div>
     <p class="dim small">Setwright ${esc(info.version)}, open source under the MIT license. Everything stays on this PC. Not medical advice.</p></div>`;
 }
+actions["move-data"] = async () => {
+  const folder = $("#set-folder").value.trim();
+  if (folder === app.state.data_folder) return toast("Enter another folder first.");
+  let done = await api("data-folder", {folder});
+  if (done.exists) {
+    if (!await ask("Use the data in this folder?", `${done.folder} already contains Setwright data. Setwright will go on with that data. Your current data stays in ${app.state.data_folder} and is not merged.`, "Use this data")) return;
+    done = await api("data-folder", {folder: done.folder, use_existing: true});
+  }
+  app.changed(done.copied ? `Moved to ${done.folder}. The old files stay as a copy.` : `Data folder: ${done.folder}`);
+};
 document.addEventListener("change", async e => {
   const key = e.target.dataset.setting;
   if (!key) return;

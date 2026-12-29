@@ -2,6 +2,7 @@
 import ctypes
 import os
 import tempfile
+import time
 from pathlib import Path
 
 
@@ -29,6 +30,16 @@ def is_locked(path):
         return True
 
 
+def _replace(source, target):
+    """OneDrive and virus scanners open a new file for a moment. That passes, unlike a file that is open in Excel."""
+    for _ in range(5):
+        try:
+            return os.replace(source, target)
+        except PermissionError:
+            time.sleep(0.1)
+    os.replace(source, target)
+
+
 def write_atomic(path, data):
     """Writes next to the file first, so a crash never leaves half a file behind."""
     path = Path(path)
@@ -39,7 +50,7 @@ def write_atomic(path, data):
             file.write(data)
             file.flush()
             os.fsync(file.fileno())  # otherwise a power cut can leave an empty file under the final name
-        os.replace(temporary, path)
+        _replace(temporary, path)
     except OSError:
         temporary.unlink(missing_ok=True)
         raise

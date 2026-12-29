@@ -3,8 +3,8 @@
 Setwright is a free hobby project. Everything stays on your PC, except what you send with the functions below. There is no account, no telemetry and no update check.
 
 ## On your PC
-- **Stored in `Documents\Setwright`:** plans, workouts, sets, settings, backups and, if you use the journal, pain values and notes. If your Documents folder is synced by OneDrive or a similar service, that service has these files, too.
-- **Stored in `%LOCALAPPDATA%\Setwright`:** the profile of the app window and an error log.
+- **Stored in `Documents\Setwright`, or in the data folder you choose:** plans, workouts, sets, settings, backups and, if you use the journal, pain values and notes. If that folder is synced by OneDrive or a similar service, that service has these files, too.
+- **Stored in `%LOCALAPPDATA%\Setwright`:** the profile of the app window and an error log. A chosen data folder is noted in the registry (`HKCU\Software\Setwright`).
 - **Delete:** the uninstaller removes the program and the window profile, and asks whether to delete your plans and log.
 - The server of the app window only accepts connections from your own PC and refuses requests from other web pages.
 
@@ -20,4 +20,4 @@ Only when you click *Send and review*, Setwright passes the chosen plan, recent 
 ## Contact
 GitHub issues: https://github.com/nicoflbr/Setwright/issues
 
-Last change: 2026-12-28
+Last change: 2026-12-29

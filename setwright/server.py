@@ -10,15 +10,16 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from setwright import __version__, coach, compare, exercises, phone, plans, share, stats
+from setwright import __version__, coach, compare, exercises, location, phone, plans, share, stats
 from setwright.files import read_shared
+from setwright import settings
 from setwright.settings import Settings
 from setwright.store import Store, StoreError
 
 WEB = Path(__file__).parent / "web"
 DATA = Path(__file__).parent / "data"
 MAX_BODY = 40 * 1024 * 1024
-EXPECTED = (plans.PlanError, StoreError, coach.CoachError, share.ShareError, ValueError)
+EXPECTED = (plans.PlanError, StoreError, coach.CoachError, share.ShareError, location.LocationError, ValueError)
 POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; "
           "manifest-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
 
@@ -33,7 +34,8 @@ def _lists(value):
 class Api:
     """All functions of the app, independent of HTTP."""
 
-    def __init__(self, folder):
+    def __init__(self, folder, fixed=False):
+        self.fixed = fixed  # the folder was given at the start and is not up to the settings
         self.folder = Path(folder)
         self.folder.mkdir(parents=True, exist_ok=True)
         self.settings = Settings(self.folder)
@@ -97,7 +99,7 @@ class Api:
 
     def state(self):
         path = self.settings.plan_file
-        result = {"version": __version__, "settings": self.settings.values, "plan_file": str(path), "data_folder": str(self.folder),
+        result = {"version": __version__, "settings": self.settings.values, "plan_file": str(path), "data_folder": str(self.folder), "data_folder_fixed": self.fixed,
                   "image_folder": str(self.settings.image_folder), "coach_ready": bool(self.settings["coach"] and coach.find_claude()),
                   "glossary": self._json_file("glossary.json"), "plans": [], "phone": self.phone.status(), "plan_version": self.plan_version(), "plan_error": None}
         try:
@@ -151,6 +153,7 @@ class Api:
             "/api/image/save": lambda: {"file": str(share.save_image(self.settings.image_folder, d.get("name"), d.get("png")))},
             "/api/image/share": lambda: self.image_share.offer(d.get("name"), d.get("png"), self.settings["share_port"]),
             "/api/settings": lambda: self.settings.update(d),
+            "/api/data-folder": lambda: self.move_data(d["folder"], d.get("use_existing") is True),
             "/api/open": lambda: self.open(d.get("what")),
             "/api/phone": lambda: self.phone.status(),
             "/api/phone/switch": lambda: self.phone.switch(d["on"], d.get("new_key") is True),
@@ -200,6 +203,35 @@ class Api:
             changes = plans.apply_changes(self.settings.plan_file, self.store.backups, d["plan"], d["changes"])
             self.store.add_changes(d["plan"], changes, "Coach")
         return {"count": len(d["changes"])}
+
+    def move_data(self, wanted, use_existing=False):
+        """Copies the data to another folder and goes on there, or uses the data that is there already."""
+        if self.fixed:
+            raise location.LocationError("The data folder was set with --data when Setwright was started.")
+        with self.lock, self.store.lock:
+            old = self.folder
+            new = location.target_for(wanted, old)
+            if new == old:
+                return {"folder": str(new), "copied": 0}
+            if location.has_data(new) and not use_existing:
+                return {"folder": str(new), "exists": True}
+            count = 0
+            if not location.has_data(new):
+                plan = self.settings.plan_file
+                inside = old in plan.parents and plan.is_file()
+                self.settings.update({})  # the file has to exist, it marks the folder
+                count = location.copy(old, new, [plan] if inside else [])
+                if inside and self.settings["plan_file"].strip():
+                    settings.Settings(new).update({"plan_file": str(new / plan.relative_to(old))})
+            location.remember(new)
+            self.folder, self.settings, self._cache = new, settings.Settings(new), {}
+            self.store.use(new)
+            self.phone.move(new)
+            if not self.settings["plan_file"] and not self.settings.plan_file.exists():
+                plans.create_starter(self.settings.plan_file)
+        if count:
+            location.leave_note(old, new)
+        return {"folder": str(new), "copied": count, "old": str(old)}
 
     def open(self, what):
         if what == "progressions" and not (self.folder / "progressions.json").exists():

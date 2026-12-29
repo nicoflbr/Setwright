@@ -138,14 +138,18 @@ class Table:
 
 class Store:
     def __init__(self, folder):
+        self.lock = threading.RLock()
+        self._added = {}  # {key of a workout: its exact start}, for the workouts saved since the program started
+        self.use(folder)
+
+    def use(self, folder):
+        """Also for another folder while the program is running. Whoever changes it has to hold the lock."""
         self.folder = Path(folder)
         self.workouts = Table(self.folder / "workouts.csv", WORKOUTS)
         self.sets = Table(self.folder / "sets.csv", SETS)
         self.journal = Table(self.folder / "journal.csv", JOURNAL)
         self.changes = Table(self.folder / "plan-changes.csv", CHANGES)
         self.backups = self.folder / "Backups"
-        self.lock = threading.RLock()
-        self._added = {}  # {key of a workout: its exact start}, for the workouts saved since the program started
 
     # ---------- workouts ----------
 

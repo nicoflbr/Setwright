@@ -80,6 +80,13 @@ class PhoneLink:
     def _store(self):
         write_atomic(self.file, json.dumps({"on": self.on, "key": self.key}).encode("utf-8"))
 
+    def move(self, folder):
+        """The data folder changed. The connected phone stays connected."""
+        with self.news:
+            self.file = Path(folder) / "phone.json"
+            if self.key:
+                self._store()
+
     def switch(self, on, new_key=False):
         with self.news:
             if new_key or not self.key:

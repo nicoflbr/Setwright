@@ -38,17 +38,20 @@ def _day(day, entries, workouts):
 
 def _ladders(progressions, days, then, now):
     """The furthest step of each progression that was trained up to each of the two days."""
-    first = {}
+    first, trained = {}, set()  # trained: on the second day itself
     for key, found in days.items():
         plain = key.replace(SECONDS_SUFFIX, "")
         first[plain] = min(first.get(plain, dt.date.max), min(found))
+        if now in found:
+            trained.add(plain)
     result = []
     for family, chain in progressions.items():
         def furthest(day):
             return max((i for i, name in enumerate(chain) if first.get(key_of(name), dt.date.max) <= day), default=None)
         if furthest(now) is not None:
             before = furthest(then)
-            result.append({"name": family, "then": None if before is None else chain[before], "now": chain[furthest(now)], "up": before is None or furthest(now) > before})
+            result.append({"name": family, "then": None if before is None else chain[before], "now": chain[furthest(now)], "up": before is None or furthest(now) > before,
+                           "in_workout": any(key_of(name) in trained for name in chain)})
     return result
 
 
@@ -77,7 +80,7 @@ def compare(entries, workouts, progressions, start, end):
         base = before[-1] if before else order[0]
         old, new = _state(base, found[base]) if base != last else None, _state(last, found[last])
         rows.append({"key": key, "name": names[key][1], "unit": "sec" if key.endswith(SECONDS_SUFFIX) else "reps", "count": sum(d >= base for d in order),
-                     "later": not before, "current": (end - last).days <= CURRENT, "then": old, "now": new, "change": _change(old, new) if old else None})
+                     "later": not before, "in_workout": last == now, "current": (end - last).days <= CURRENT, "then": old, "now": new, "change": _change(old, new) if old else None})
     rows.sort(key=lambda r: (-r["count"], r["name"]))
     between = [[x for x in xs if then <= x["date"] <= now] for xs in (entries, workouts)]
     return {"then": _day(then, entries, workouts), "now": _day(now, entries, workouts), "days": (now - then).days, "between": _sums(*between),
