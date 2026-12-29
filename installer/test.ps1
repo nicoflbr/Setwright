@@ -22,6 +22,15 @@ for ($i = 0; $i -lt 100 -and -not $state; $i++) { try { $state = Invoke-RestMeth
 Assert ($state.plans.Count -eq 3) 'starts and creates the starter plans'
 Invoke-Hidden "$app\Setwright.exe" @('--quit', '--port', '47991')
 
+# An update from inside the program: the setup replaces the files and starts the program again
+Start-Process $setup ($silent + '/RELAUNCH=1')
+$answer = $null
+for ($i = 0; $i -lt 300 -and -not $answer; $i++) { try { $answer = Invoke-RestMethod 'http://127.0.0.1:47811/api/ping' -TimeoutSec 2 } catch { Start-Sleep -Milliseconds 200 } }
+Assert ($answer.app -eq 'setwright') 'updated over itself and started again'
+Invoke-Hidden "$app\Setwright.exe" @('--quit')
+for ($i = 0; $i -lt 100 -and (Get-Process Setwright, 'setwright-*' -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 200 }
+Assert (-not (Get-Process Setwright -ErrorAction SilentlyContinue)) 'closed again'
+
 Invoke-Hidden "$app\unins000.exe" $silent
 Wait-Gone
 Assert ((-not (Test-Path $app)) -and (-not (Test-Path $shortcut)) -and (Test-Path "$data\Plans.xlsx")) 'uninstalled, plans kept'

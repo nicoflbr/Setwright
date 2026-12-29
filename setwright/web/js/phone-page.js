@@ -1,6 +1,7 @@
 // The page on the phone. It shows what the app window on the PC reports and sends taps back. Nothing is stored here
 // but the choices for sound and screen, so a lost connection never costs a set.
 import {icon} from "./icons.js";
+import {readResult} from "./results.js";
 import {holdSounds, restSounds, silence, wakeAudio} from "./sound.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -13,6 +14,7 @@ const setText = (el, text) => { if (el && el.textContent !== text) el.textConten
 
 let state = null, version = -1, linked = false, windowOpen = true, draft, chosen = null, seenResult = option("setwright-seen");
 let sound = option("setwright-sound") === "on", awake = option("setwright-awake") !== "off", tones = [], planned = "", pending = false, asking = null, drawing = null;
+let unread = null, sure = "", kept = {};  // unread: typed, but no number. kept: what was typed into a sheet that was closed
 
 // ---------- connection ----------
 async function call(path, body, signal) {
@@ -53,7 +55,8 @@ function take({version: number, state: next, age_ms: age}) {
   }
   state = next;
   pending = false;
-  if (before?.at !== state?.at || before?.entry !== state?.entry) draft = undefined;
+  if (before?.at !== state?.at || before?.entry !== state?.entry) { draft = undefined; if (before?.at !== state?.at) unread = null; }
+  if (before?.id !== state?.id) kept = {};
   if (!!before?.running !== !!state?.running && $("#sheet").open) $("#sheet").close();
   showStory();
   planSounds();
@@ -152,7 +155,7 @@ function running(view) {
   } else {
     view.innerHTML = `${timer}<div><h1>${esc(s.name)}</h1><div class="target">${esc(s.target)}${s.per_side ? " <small>per side</small>" : ""}</div></div>${s.notes ? `<p class="cue">${esc(s.notes)}</p>` : ""}
       ${s.sets > 1 ? `<div class="dots">${dots}<span>Set ${s.set + 1} of ${s.sets}</span></div>` : ""}
-      <div class="entry"><button data-do="less" aria-label="One less">${icon("minus")}</button><label>Done (${word()})<input id="entry" inputmode="decimal" autocomplete="off" enterkeyhint="done" value="${esc(entry() ?? "")}" placeholder="?"></label><button data-do="more" aria-label="One more">${icon("plus")}</button></div>
+      <div class="entry"><button data-do="less" aria-label="One less">${icon("minus")}</button><label>Done (${word()})<input id="entry" inputmode="decimal" autocomplete="off" enterkeyhint="done" value="${esc(unread ?? entry() ?? "")}" placeholder="?"></label><button data-do="more" aria-label="One more">${icon("plus")}</button></div>
       <p class="good" id="hit"></p>
       <div class="pills">${s.can_hold && !s.hold ? `<button data-do="hold" data-on="1">${icon("history")}Start hold timer</button>` : ""}<button data-do="weight">Weight: ${s.load ? esc(s.load) + (/^\s*\d+([.,]\d+)?\s*$/.test(s.load) ? " " + esc(s.unit) : "") : "none"}</button></div>
       <div class="stats">${[s.goal && ["Goal", s.goal.text], s.last && ["Last time", s.last.split(", ")[0]], s.best != null && ["Best", s.best]].filter(Boolean).map(([label, value]) => `<div><span>${label}</span><b>${esc(value)}</b></div>`).join("")}</div>
@@ -236,7 +239,14 @@ const actions = {
     const mine = drawing = {before: state.saved?.story?.at, timer: setTimeout(() => showStory(true), 15000)};
     if (!await send({do: "story", id: state.saved?.id}) && drawing === mine) { clearTimeout(mine.timer); drawing = null; sheet.close(); }
   },
-  next: () => step("next", state.type === "rest" ? {} : {value: entry() ?? null}),
+  next() {
+    if (state.type === "rest") return step("next");
+    if (unread !== null) return hint("Please enter one number, for example 12.");
+    const v = entry() ?? null;
+    if (state.limit && v > state.limit && sure !== state.at + v) { sure = state.at + v; return hint(`${v} ${word()}? Tap again if that is right.`); }
+    step("next", {value: v});
+    if (v === null && state.main) hint("This set was not logged, the field was empty.");
+  },
   skip: () => step("skip"),
   back: () => step("back"),
   less: () => change(-1), more: () => change(1),
@@ -269,16 +279,17 @@ const actions = {
     $("#weight").select();
   },
   "weight-save": el => sendAndClose(el, {do: "weight", at: state.at, value: $("#weight").value}),
-  note() { openSheet(`<h2>Note</h2><textarea class="field" id="note" rows="3" maxlength="1500" placeholder="For example: left shoulder pulled" aria-label="Note"></textarea><div class="row"><button data-do="close">Cancel</button><button class="primary" data-do="note-save">Save</button></div>`); $("#note").focus(); },
-  "note-save"(el) { const text = $("#note").value.trim(); return text ? sendAndClose(el, {do: "note", value: text}) : sheet.close(); },
+  note() { openSheet(`<h2>Note</h2><textarea class="field" id="note" rows="3" maxlength="1500" placeholder="For example: left shoulder pulled" aria-label="Note">${esc(kept.note)}</textarea><div class="row"><button data-do="close">Cancel</button><button class="primary" data-do="note-save">Save</button></div>`); $("#note").focus(); },
+  "note-save"(el) { const text = $("#note").value.trim(); kept.note = undefined; if (text && kept.notes != null) kept.notes += "\n" + text; return text ? sendAndClose(el, {do: "note", value: text}) : sheet.close(); },
   finish() {
     const sets = state.steps.filter(s => s.result), n = sets.length;
-    openSheet(`<h2>Finish workout?</h2><p class="dim">${n} ${n === 1 ? "exercise" : "exercises"} logged. You can correct results later on your PC.</p>
-      ${state.journal ? `<p id="pain-label">Pain right now (0 is none)</p><div class="scale" role="group" aria-labelledby="pain-label">${Array.from({length: 11}, (_, i) => `<button data-do="pain" data-n="${i}">${i}</button>`).join("")}</div><input class="field" id="hurts" value="${esc(state.where)}" placeholder="Where? For example: elbow" aria-label="Where does it hurt">` : ""}
-      <textarea class="field" id="notes" rows="2" maxlength="1900" placeholder="Notes" aria-label="Notes">${esc(state.notes_taken)}</textarea>
-      <div class="row"><button data-do="close">Keep training</button><button class="primary" data-do="save">Save workout</button></div>`);
+    openSheet(`<h2>Finish workout?</h2><p class="dim">${n ? `${n} ${n === 1 ? "exercise" : "exercises"} logged. You can correct results later on your PC.` : "No sets are logged yet."}</p>
+      ${state.journal ? `<p id="pain-label">Pain right now (0 is none)</p><div class="scale" role="group" aria-labelledby="pain-label">${Array.from({length: 11}, (_, i) => `<button data-do="pain" data-n="${i}" class="${kept.pain === String(i) ? "on" : ""}">${i}</button>`).join("")}</div><input class="field" id="hurts" value="${esc(kept.hurts ?? state.where)}" placeholder="Where? For example: elbow" aria-label="Where does it hurt">` : ""}
+      <textarea class="field" id="notes" rows="2" maxlength="1900" placeholder="Notes" aria-label="Notes">${esc(kept.notes ?? state.notes_taken)}</textarea>
+      <div class="row"><button data-do="close">Keep training</button><button class="primary" data-do="save">${n ? "Save workout" : "Save anyway"}</button></div>${n ? "" : `<div class="row" style="margin-top:10px"><button data-do="discard">Discard workout</button></div>`}`);
   },
-  pain(el) { const was = el.classList.contains("on"); sheet.querySelectorAll(".scale button").forEach(b => b.classList.remove("on")); el.classList.toggle("on", !was); },
+  pain(el) { const was = el.classList.contains("on"); sheet.querySelectorAll(".scale button").forEach(b => b.classList.remove("on")); el.classList.toggle("on", !was); kept.pain = was ? "" : el.dataset.n; },
+  discard: el => sendAndClose(el, {do: "discard", id: state.id}),
   save: el => sendAndClose(el, {do: "finish", id: state.id, pain: $(".scale .on", sheet)?.dataset.n || "", where: $("#hurts")?.value || "", notes: $("#notes").value}),
 };
 /** What was typed stays on the screen until the PC has it. */
@@ -287,6 +298,7 @@ async function sendAndClose(button, command) {
   if (await send(command)) sheet.close(); else button.disabled = false;
 }
 function change(by) {
+  unread = null;
   draft = Math.max(0, (entry() ?? state.fallback ?? 0) + by);
   $("#entry").value = draft;
   hit();
@@ -301,9 +313,11 @@ document.addEventListener("click", e => {
 $("#menu").dataset.do = "menu";
 $("#menu").innerHTML = icon("more");
 document.addEventListener("input", e => {
+  if (["note", "notes", "hurts"].includes(e.target.id)) kept[e.target.id] = e.target.value;
   if (e.target.id !== "entry") return;
-  const text = e.target.value.trim().replace(",", ".");
-  draft = /^\d+(\.\d+)?$/.test(text) ? parseFloat(text) : null;
+  const v = readResult(e.target.value);
+  unread = v === undefined ? e.target.value : null;
+  draft = v ?? null;
   hit();
 });
 document.addEventListener("focusout", e => { if (e.target.id === "entry") { if (draft !== undefined && draft !== state.entry) send({do: "entry", at: state.at, value: draft}); setTimeout(show, 0); } });

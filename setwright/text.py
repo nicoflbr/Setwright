@@ -38,11 +38,27 @@ def parse_sets(text):
 
 
 def clean_sets(text):
-    """Sets as they are stored, "10/8.5/5". Understands "10, 8, 5", "10 8 5" and decimal commas, too."""
+    """Sets as they are stored, "10/8.5/5". Understands "10, 8, 5", "10 8 5", "12 reps", "3x12", "1:30" and "2 min", too.
+    The same rules as cleanSets in results.js.
+    """
+    s = re.sub(r"[–—]", "-", str(text or "")).strip()
+    s = re.sub(r"(\d+):([0-5]\d)(?!\d)", lambda m: str(int(m.group(1)) * 60 + int(m.group(2))), s)
+    s = re.sub(r"(%s)\s*min(?:utes?|uten?)?\b\.?" % NUMBER, lambda m: format_number(to_float(m.group(1)) * 60), s, flags=re.I)
+    s = re.sub(r"(?<=\d)\s*(?:reps?|wdh|sec(?:onds?)?|sek(?:unden)?|s)\b\.?", "", s, flags=re.I)
+    s = re.sub(r"(?<=\d)\s*[x×](?!\s*\d)", "", s, flags=re.I)
+    times = re.fullmatch(r"(\d{1,2})\s*[x×]\s*(%s)" % NUMBER, s, re.I)
+    if times and 1 <= int(times.group(1)) <= 20:
+        s = "/".join([times.group(2).replace(",", ".")] * int(times.group(1)))
     parts = []
-    for part in re.split(r"\s*[/;]\s*|,\s+|(?<=\d)\s+(?=\d)", str(text or "").strip()):
+    for part in re.split(r"\s*[/;]\s*|,\s+|(?<=\d)\s+(?=\d)", s):
         parts += part.split(",") if part.count(",") > 1 else [part.replace(",", ".")]
     return "/".join(re.sub(r"\s+", "", p) for p in parts).strip("/")
+
+
+def readable_sets(text):
+    """Whether every set is a number, or a dash for a skipped one."""
+    cleaned = clean_sets(text)
+    return not cleaned or all(re.fullmatch(r"-|\d+(?:\.\d+)?", p) for p in cleaned.split("/"))
 
 
 def parse_weight(text):

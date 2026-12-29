@@ -1,11 +1,14 @@
 // The Plans view: everything about a plan can be edited here, the result is written to the Excel file.
 import {icon} from "./icons.js";
-import {$, $$, actions, api, app, ask, closeDialog, esc, fail, loadState, memory, openDialog, plural, toast} from "./core.js";
+import {$, $$, actions, api, app, ask, closeDialog, esc, fail, loadState, memory, openDialog, plural, problem, toast} from "./core.js";
+import {readRest} from "./results.js";
 
 let name = null, title = "", items = [], original = null,  // original: the saved state, null before the first plan was opened
   seen = null, isNew = false, dragged = null;
+let tried = false;  // to save: only then a missing name is worth a message
+const unread = new WeakMap();  // item -> {rest, sets} as typed, if it is no number
 const opened = new Set();  // items whose notes and rule are unfolded
-const snapshot = () => JSON.stringify([title.trim(), items]);
+const snapshot = () => JSON.stringify([title.trim(), items, items.map(i => unread.get(i))]);
 export const isDirty = () => app.view === "plans" && original !== null && original !== snapshot();
 const blank = (type, values = {}) => ({type, row: null, name: "", target: "", sets: 1, weight: "", rest: 0, notes: "", goal: "", rule: "", per_side: false, ...values});
 
@@ -15,6 +18,7 @@ function load(plan) {
   items = structuredClone(plan?.items || []);
   isNew = false;
   opened.clear();
+  tried = false;
   original = snapshot();
   seen = app.state.plan_version;
 }
@@ -36,7 +40,7 @@ const editor = () => `<div><div class="savebar"><div class="row"><input id="titl
   <div class="adder row"><button data-do="add" data-type="exercise">${icon("plus")}Exercise</button><button data-do="superset">${icon("plus")}Superset</button><button data-do="add" data-type="rest">${icon("plus")}Rest</button><button data-do="add" data-type="block">${icon("plus")}Block</button><button data-do="add" data-type="info">${icon("plus")}Info</button>
     <span class="dim small" id="summary"></span></div></div>`;
 
-const field = (i, key, label, extra = "") => `<label class="${key}"><span>${label}</span><input data-i="${i}" data-key="${key}" value="${esc(key === "rest" || key === "sets" ? items[i][key] || "" : items[i][key])}" autocomplete="off" ${extra}></label>`;
+const field = (i, key, label, extra = "") => `<label class="${key}"><span>${label}</span><input data-i="${i}" data-key="${key}" value="${esc(unread.get(items[i])?.[key] ?? (key === "rest" || key === "sets" ? items[i][key] || "" : items[i][key]))}" autocomplete="off" ${extra}></label>`;
 function row(item, i) {
   const number = 'inputmode="numeric"', t = item.type, tool = (action, name, label, extra = "") => `<button class="icon ${action === "remove" ? "danger" : ""}" data-do="${action}" data-i="${i}" title="${label}" aria-label="${label}" ${extra}>${icon(name)}</button>`;
   const tools = `<div class="tools">${t === "exercise" ? tool("more-fields", "note", "Notes, progression rule, per side", `aria-expanded="${opened.has(item)}"`) : ""}${tool("move", "up", "Move up (Alt ↑)", `data-by="-1" ${i ? "" : "disabled"}`)}${tool("move", "down", "Move down (Alt ↓)", `data-by="1" ${i < items.length - 1 ? "" : "disabled"}`)}${tool("duplicate", "copy", "Duplicate")}${tool("remove", "trash", "Delete")}</div>`;
@@ -48,7 +52,7 @@ function row(item, i) {
   }[t]();
   const more = t === "exercise" && opened.has(item), hint = t === "exercise" && !more && [item.per_side && "Per side", item.notes, item.rule && "Rule: " + item.rule].filter(Boolean).join(" · ");
   return `<div class="item ${t}" data-item="${i}"><div class="fields"><span class="grip" draggable="true" title="Drag to move" aria-hidden="true">⠿</span>${fields}${tools}</div>
-    ${more ? `<div class="more">${field(i, "notes", "Notes, shown during the exercise")}${field(i, "rule", "Progression rule, for you and the coach")}<label class="check" title="Counts twice in the totals"><input type="checkbox" data-i="${i}" data-key="per_side" ${item.per_side ? "checked" : ""}> Per side</label></div>` : ""}${hint ? `<button class="hintline" data-do="more-fields" data-i="${i}" title="Edit notes and rule">${esc(hint)}</button>` : ""}</div>`;
+    ${more ? `<div class="more">${field(i, "notes", "Notes, shown during the exercise")}${field(i, "rule", "Progression rule, for you and the coach")}<label class="check" title="Counts twice in the totals"><input type="checkbox" data-i="${i}" data-key="per_side" ${item.per_side ? "checked" : ""}> Per side</label></div>` : ""}${hint ? `<button class="hintline" data-do="more-fields" data-i="${i}" title="Edit notes and rule">${esc(hint)}</button>` : ""}<div class="problem" role="status"></div></div>`;
 }
 function renderItems(focus) {
   const box = $("#items");
@@ -56,6 +60,51 @@ function renderItems(focus) {
   box.innerHTML = items.map(row).join("") || `<div class="empty">Add your first exercise below. A block groups exercises and gets its own time.</div>`;
   if (focus != null) { const el = $(`[data-item="${focus}"]`); el?.scrollIntoView({block: "nearest"}); $("input", el)?.focus(); }
   status();
+  mark();
+}
+/** What is missing or cannot be used: [{i, key, text, hard}]. Hard ones have to be fixed before saving. */
+function problems() {
+  const found = [];
+  items.forEach((item, i) => {
+    const typed = unread.get(item) || {}, add = (key, text, hard = false) => found.push({i, key, text, hard});
+    if (typed.rest != null) add("rest", "Rest: please enter seconds, or something like “2 min” or “1:30”, up to one hour.", true);
+    if (typed.sets != null) add("sets", "Sets: please enter a number from 1 to 99.", true);
+    if (item.type !== "exercise") return;
+    if (!item.name.trim()) return tried ? add("name", "Please give the exercise a name, or delete the row.", true) : null;
+    if (!item.target.trim()) add("target", "No target yet. Enter reps such as “8 to 12” or a time such as “40 sec”.");
+    else if (!/\d/.test(item.target) && !/max|amrap|fail|versagen/i.test(item.target)) add("target", "There is no number in the target, so Setwright cannot suggest a result or tell you when you reached it.");
+    if (item.goal.trim() && !/\d/.test(item.goal) && !/^[-–—]$/.test(item.goal.trim())) add("goal", "The goal needs a number, for example 3x12.");
+  });
+  return found;
+}
+function mark() {
+  const list = problems(), active = document.activeElement?.dataset;
+  $$(".item").forEach((el, i) => {
+    const own = list.filter(p => p.i === i && (p.hard || !(active?.i === String(i) && active.key === p.key)));  // not while it is being typed
+    $$("[data-key]", el).forEach(x => x.toggleAttribute("aria-invalid", own.some(p => p.hard && p.key === x.dataset.key)));
+    const box = $(".problem", el);
+    box.textContent = own.map(p => p.text).join(" ");
+    box.classList.toggle("bad", own.some(p => p.hard));
+  });
+}
+function titleProblem() {
+  const t = title.replace(/\s+/g, " ").trim();
+  if (!t) return "Please give the plan a name.";
+  const wrong = t.match(/[[\]:*?/\\]/)?.[0];
+  if (wrong) return `Excel does not allow “${wrong}” in the name of a plan. Please leave it out.`;
+  if (/^[_']|'$/.test(t)) return "The name of a plan cannot start with _ or ' and cannot end with '.";
+  return app.state.plans.some(p => p.name.toLowerCase() === t.toLowerCase() && (isNew || p.name !== name)) ? `There is already a plan named ${t}.` : "";
+}
+/** Points at the first thing that has to be fixed. */
+function canSave() {
+  tried = true;
+  mark();
+  const wrong = titleProblem(), first = problems().find(p => p.hard);
+  $("#title").toggleAttribute("aria-invalid", !!wrong);
+  if (wrong) { $("#title").focus(); fail(new Error(wrong)); return false; }
+  if (first) { $(`[data-i="${first.i}"][data-key="${first.key}"]`)?.focus(); fail(new Error(first.text)); return false; }
+  if (!items.some(i => i.type === "exercise")) { fail(new Error("This plan has no exercise yet. Click “Exercise” below to add one.")); return false; }
+  return true;
 }
 function status() {
   const dirty = isDirty();
@@ -74,6 +123,7 @@ export async function leaveEditor() {
 async function save() {
   const button = $("#save-plan");
   if (!isDirty() || button.disabled) return;  // disabled: already being saved
+  if (!canSave()) return;
   button.disabled = true;
   try {
     const wasNew = isNew, answer = await api("plan/save", {name: isNew ? null : name, new_name: title, items, seen});
@@ -87,6 +137,7 @@ async function save() {
 }
 function create(from, newName) {
   isNew = true;
+  tried = false;
   name = null;
   title = newName;
   items = from.map(i => ({...i, row: null}));
@@ -114,10 +165,11 @@ function supersetDialog() {
   const line = k => `<div class="row" style="margin-bottom:8px"><input class="grow" list="names" id="ss-name${k}" placeholder="Exercise ${k}" aria-label="Exercise ${k}"><input style="width:110px" id="ss-target${k}" placeholder="8 to 12" aria-label="Target ${k}"><input style="width:90px" id="ss-weight${k}" placeholder="Weight" aria-label="Weight ${k}"></div>`;
   const d = openDialog(`<h2>Superset</h2><p class="dim">Two exercises in turn, with a rest after each round.</p>${line(1)}${line(2)}
     <div class="row"><label>Rounds <input id="ss-sets" style="width:70px" value="3" inputmode="numeric"></label><label>Rest (sec) <input id="ss-rest" style="width:80px" value="90" inputmode="numeric"></label></div>
-    <div class="buttons"><button class="primary" id="ss-add">Add superset</button><button data-do="close">Cancel</button></div>`);
+    <div class="buttons"><button class="primary" id="ss-add">Add superset</button><button data-do="close">Cancel</button></div>`, {guard: true});
   $("#ss-add", d).onclick = () => {
-    const get = id => $("#ss-" + id, d).value.trim(), rounds = Math.min(20, Math.max(1, parseInt(get("sets")) || 1)), rest = parseInt(get("rest")) || 0;
-    if (!get("name1") || !get("name2")) return $(get("name1") ? "#ss-name2" : "#ss-name1", d).focus();
+    const get = id => $("#ss-" + id, d).value.trim(), rounds = Math.min(20, Math.max(1, parseInt(get("sets")) || 1)), rest = readRest(get("rest"));
+    if (!get("name1") || !get("name2")) return problem("Please enter both exercises.", $(get("name1") ? "#ss-name2" : "#ss-name1", d));
+    if (rest === undefined || rest > 3600) return problem("Please enter the rest in seconds, or something like “2 min”.", $("#ss-rest", d));
     const list = [];
     for (let n = 1; n <= rounds; n++) {
       list.push(blank("exercise", {name: `${get("name1")} (Set ${n})`, target: get("target1"), weight: get("weight1")}), blank("exercise", {name: `↳ ${get("name2")} (Set ${n})`, target: get("target2"), weight: get("weight2")}));
@@ -140,11 +192,18 @@ Object.assign(actions, {
   async "delete-plan"() {
     if (isNew) { if (await leaveEditor()) renderPlans(app.state.plans[0]?.name); return; }
     if (!await ask(`Delete ${name}?`, "The plan is removed from the Excel file, a backup is kept. Your logged workouts stay.", "Delete plan", {danger: true})) return;
+    const gone = name;
     await api("plan/delete", {name, seen});
     original = snapshot();
     await loadState();
     renderPlans(app.state.plans[0]?.name);
-    toast("Plan deleted.");
+    toast(`${gone} deleted.`, {action: "Undo", run: async () => {
+      if (!await leaveEditor()) return;
+      await api("plan/restore", {});
+      await loadState();
+      if (app.view === "plans") renderPlans(gone);
+      toast(`${gone} is back.`);
+    }});
   },
   "save-plan": save,
   async "discard-plan"() { if (await leaveEditor()) renderPlans(name || app.state.plans[0]?.name); },
@@ -166,8 +225,22 @@ document.addEventListener("input", e => {
   const {i, key} = e.target.dataset;
   if (!key) return;
   const value = e.target.type === "checkbox" ? e.target.checked : e.target.value.replace(/\s*\n\s*/g, " ");
-  items[i][key] = key === "sets" ? parseInt(value) || 1 : key === "rest" ? parseInt(value) || 0 : value;
+  if (key === "sets" || key === "rest") {
+    const n = key === "rest" ? readRest(value) : value.trim() ? /^\s*\d+\s*[x×]?\s*$/i.test(value) ? parseInt(value) : undefined : 1;
+    const fine = n !== undefined && (key === "rest" ? n <= 3600 : n >= 1 && n <= 99), rest = {...unread.get(items[i])};
+    delete rest[key];
+    if (!fine) rest[key] = value;
+    if (Object.keys(rest).length) unread.set(items[i], rest); else unread.delete(items[i]);
+    if (fine) items[i][key] = n;
+  } else items[i][key] = value;
   status();
+  mark();
+});
+document.addEventListener("focusout", e => {
+  const {i, key} = e.target.dataset ?? {};
+  if (app.view !== "plans" || !key || !items[i]) return;
+  if ((key === "rest" || key === "sets") && unread.get(items[i])?.[key] == null) e.target.value = items[i][key] || "";  // "2 min" becomes 120
+  setTimeout(mark, 0);
 });
 document.addEventListener("focusin", e => { if (app.view === "plans" && e.target.dataset.key) lastEdited = +e.target.dataset.i; });
 document.addEventListener("keydown", e => {

@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 import urllib.request
+from unittest import mock
 
 from setwright import coach, server, share
 
@@ -81,6 +82,58 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.request("GET", "/api/state")[1]["settings"]["weight_unit"], "lb")
         for bad in ({"weight_unit": "stone"}, {"nope": 1}, {"plan_file": "C:/no/such.xlsx"}, {"share_port": 80}, {"journal": 1}):
             self.assertEqual(self.request("POST", "/api/settings", bad)[0], 400, bad)
+
+    def test_settings_messages(self):
+        def message(**change):
+            status, answer = self.request("POST", "/api/settings", change)
+            self.assertEqual(status, 400, change)
+            return answer["error"]
+        self.assertEqual(message(hold_countdown=500), "Hold timer countdown: please enter a whole number from 0 to 60.")
+        self.assertIn("from 1 to 10", message(pain_limit=None))
+        self.assertIn(".xlsx", message(plan_file="Plans"))
+        self.assertIn("no such file", message(plan_file="C:/no/such.xlsx"))
+        self.assertIn("Browse", message(image_folder="Pictures"))
+        for port in (self.port, self.api.settings["share_port"]):
+            self.assertIn("already used", message(phone_port=port))
+        self.assertEqual(self.request("POST", "/api/settings", {"phone_port": 50123})[0], 200)
+
+    def test_first_start_is_over_after_a_setting(self):
+        self.assertTrue(self.request("GET", "/api/state")[1]["first_start"])
+        self.request("POST", "/api/settings", {})
+        self.assertFalse(self.request("GET", "/api/state")[1]["first_start"])
+
+    def test_pick(self):
+        with mock.patch.object(server.pickers, "choose", return_value="D:\\Training") as choose:
+            self.assertEqual(self.request("POST", "/api/pick", {"what": "folder"}), (200, {"path": "D:\\Training"}))
+            self.assertEqual(choose.call_args.args[1:], (True, self.api.folder))
+            self.request("POST", "/api/pick", {"what": "plan_file"})
+            self.assertFalse(choose.call_args.args[1])
+            choose.return_value = None
+            self.assertEqual(self.request("POST", "/api/pick", {"what": "image_folder"}), (200, {"path": None}))
+            self.assertEqual(self.request("POST", "/api/pick", {"what": "nope"})[0], 400)
+
+    def test_undo_a_deletion(self):
+        self.request("POST", "/api/workout", {"plan": "Skills", "start_ms": 1.7e12, "total": 900, "blocks": [], "sets": []})
+        workout = self.request("GET", "/api/workouts")[1][0]
+        key = {k: workout[k] for k in ("date", "start", "plan")}
+        self.assertEqual(self.request("POST", "/api/workout/delete", key)[0], 200)
+        self.assertEqual(self.request("POST", "/api/workout/restore", key)[0], 200)
+        self.assertEqual(self.request("GET", "/api/workouts")[1], [workout])
+        self.assertEqual(self.request("POST", "/api/plan/restore", {})[0], 400)
+        self.request("POST", "/api/plan/delete", {"name": "Skills"})
+        self.assertEqual(self.request("POST", "/api/plan/restore", {})[0], 200)
+        self.assertEqual(len(self.request("GET", "/api/state")[1]["plans"]), 3)
+
+    def test_updates(self):
+        with mock.patch.object(self.api.updater, "load", return_value=b'{"tag_name": "v0.1.0"}'):
+            self.assertIsNone(self.request("POST", "/api/update/check", {})[1]["version"])
+        self.assertEqual(self.request("POST", "/api/update/install", {})[0], 400)  # not installed with the setup
+        self.assertFalse(self.api.quit.is_set() or self.api.restart)
+        self.assertFalse(self.request("GET", "/api/ping")[1]["update"]["installed"])
+        self.api.updater.installed = True
+        with mock.patch.object(self.api.updater, "prepare", return_value={"ready": True}):
+            self.assertEqual(self.request("POST", "/api/update/install", {}), (200, {"ready": True}))
+        self.assertTrue(self.api.quit.is_set() and self.api.restart)
 
     def test_bad_requests(self):
         self.assertEqual(self.request("POST", "/api/workout", {"plan": "x"})[0], 400)

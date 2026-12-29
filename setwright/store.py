@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 
 from setwright.files import is_locked, read_shared, write_atomic
-from setwright.text import clean_sets
+from setwright.text import clean_sets, readable_sets
 
 WORKOUTS = ["Date", "Start", "Plan", "Block", "Target", "Duration", "Seconds"]
 SETS = ["Date", "Start", "Plan", "Block", "Exercise", "Weight", "Target", "Sets", "Unit", "PerSide"]
@@ -139,6 +139,7 @@ class Table:
 class Store:
     def __init__(self, folder):
         self.lock = threading.RLock()
+        self._deleted = None  # (key, [(table, place, row)]) of the workout deleted last
         self._added = {}  # {key of a workout: its exact start}, for the workouts saved since the program started
         self.use(folder)
 
@@ -150,6 +151,7 @@ class Store:
         self.journal = Table(self.folder / "journal.csv", JOURNAL)
         self.changes = Table(self.folder / "plan-changes.csv", CHANGES)
         self.backups = self.folder / "Backups"
+        self._deleted = None
 
     # ---------- workouts ----------
 
@@ -179,7 +181,7 @@ class Store:
                        Duration=clock(b["seconds"]), Seconds=int(round(float(b["seconds"])))) for b in data.get("blocks") or []]
         blocks.append(dict(base, Block=TOTAL, Target="", Duration=clock(total), Seconds=total))
         sets = [self._set_row(base, s) for s in data.get("sets") or [] if re.search(r"\d", str(s.get("sets") or ""))]
-        journal = [dict(base, PainAfter=pain_value(data.get("pain")), Pain24h="",
+        journal = [dict(base, PainAfter=pain_value(data.get("pain")), Pain24h="-" if data.get("late") is True else "",
                         Where=str(data.get("where") or "").strip(), Notes=str(data.get("notes") or "").strip())]
         # The total row comes last, so a workout is only complete once everything else is on disk. What an earlier,
         # interrupted attempt has already stored is not added again.
@@ -225,6 +227,9 @@ class Store:
     def update_workout(self, date, start, plan, sets, journal):
         """Corrects the sets (same order as delivered) and the journal of a workout. Empty sets remove an exercise."""
         key = (date, start, plan)
+        for typed in sets:
+            if not readable_sets(typed):  # an exercise must not disappear because of a typing mistake
+                raise StoreError("Setwright cannot read “%s”. Please enter one number per set, for example 12/10/8." % str(typed).strip()[:40])
         with self.lock:
             rows, i, kept = self.sets.read(), 0, []
             if sum(self._key(r) == key for r in rows) != len(sets):
@@ -251,12 +256,30 @@ class Store:
         key = (date, start, plan)
         with self.lock:
             self._backup()
+            gone = []
             # The workout itself goes last: if a file is in use, it is still listed and can be deleted again.
             for table in (self.sets, self.journal, self.workouts):
                 rows = table.read()
                 kept = [r for r in rows if self._key(r) != key]
                 if len(kept) != len(rows):
                     table.write(kept)
+                    gone += [(table, i, r) for i, r in enumerate(rows) if self._key(r) == key]
+            self._deleted = key, gone
+
+    def restore_workout(self, date, start, plan):
+        """Brings back the workout that was deleted last, to where it was."""
+        key = (date, start, plan)
+        with self.lock:
+            if not self._deleted or self._deleted[0] != key:
+                raise StoreError("This workout can no longer be brought back here. A copy is in the folder Backups.")
+            for table in (self.sets, self.journal, self.workouts):
+                rows, back = table.read(), [(i, r) for t, i, r in self._deleted[1] if t is table]
+                if not back or any(self._key(r) == key for r in rows):
+                    continue
+                for i, row in back:
+                    rows.insert(i, row)
+                table.write(rows)
+            self._deleted = None
 
     def _backup(self):
         folder = self.backups / ("log " + dt.datetime.now().strftime("%Y-%m-%d %H%M%S"))

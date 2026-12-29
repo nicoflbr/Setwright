@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from setwright import APP_NAME
-from setwright.files import documents_folder, read_shared, write_atomic
+from setwright.files import documents_folder, explain, read_shared, write_atomic
 
 KEY, VALUE = r"Software\Setwright", "DataFolder"
 NOTE = "Moved to another folder.txt"
@@ -63,6 +63,8 @@ def target_for(text, current):
     if not folder.is_absolute():
         raise LocationError("The data folder has to be a full path, for example D:\\Training.")
     folder = Path(os.path.normpath(folder))
+    if not Path(folder.anchor).exists():
+        raise LocationError("The drive %s was not found. Is it connected?" % folder.anchor)
     if folder != current:
         if folder.is_file():
             raise LocationError("This is a file, not a folder.")
@@ -100,7 +102,7 @@ def copy(old, new, more=()):
                 path.unlink(missing_ok=True)
             except OSError:
                 pass
-        raise LocationError("The data stays where it is. %s" % error)
+        raise LocationError("The data stays where it is. %s" % (explain(error) if isinstance(error, OSError) else error))
     return len(files)
 
 

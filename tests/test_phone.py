@@ -103,7 +103,7 @@ class PhoneTest(unittest.TestCase):
         self.assertEqual(len(self.link.fetch("new", True, wait=0)["commands"]), 1)
 
     def test_unknown_commands_are_refused(self):
-        for bad in ({}, {"do": "discard"}, {"do": "next", "value": [1]}, {"do": "note", "value": "x" * 3000}, [], None, {"do": ["next"]}):
+        for bad in ({}, {"do": "delete"}, {"do": "next", "value": [1]}, {"do": "note", "value": "x" * 3000}, [], None, {"do": ["next"]}):
             with self.assertRaises((ValueError, TypeError)):
                 clean_command(bad)
 

@@ -123,6 +123,21 @@ class PlansTest(unittest.TestCase):
         self.assertEqual(sheet[5], {"A": "Übung", "B": "Dip", "C": "5", "D": 1.0, "H": "3x8"})
         self.assertEqual(sheet[3]["F"], "2 min")
 
+    def test_delete_and_bring_back(self):
+        before = self.path.read_bytes()
+        backup = plans.delete(self.path, self.backups, "Skills")
+        self.assertEqual(len(plans.load(self.path)), 2)
+        plans.restore(self.path, backup, plans.version(self.path))
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_bring_back_never_overwrites_a_change(self):
+        backup = plans.delete(self.path, self.backups, "Skills")
+        seen = plans.version(self.path)
+        self.save("Full Body A", self.plan()["items"] + [item(name="Curl", target="10")])
+        with self.assertRaises(plans.PlanConflict):
+            plans.restore(self.path, backup, seen)
+        self.assertEqual(self.plan()["items"][-1]["name"], "Curl")
+
     def test_apply_changes(self):
         changes = plans.apply_changes(self.path, self.backups, "Skills", [{"exercise": "Tuck Planche Hold", "field": "sets", "new": "4"}])
         self.assertEqual(changes, [("Tuck Planche Hold", "sets", 5, 4)])

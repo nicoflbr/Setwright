@@ -2,13 +2,15 @@
 import {$, $$, actions, api, app, fail, loadState, openDialog, toast} from "./core.js";
 import {isDirty, leaveEditor, renderPlans} from "./editor.js";
 import {icon} from "./icons.js";
+import {introduce} from "./intro.js";
 import {renderHistory} from "./history.js";
 import {connectPhone} from "./phone.js";
 import {renderProgress} from "./progress.js";
 import {renderSettings} from "./settings.js";
 import {storyDialog} from "./story.js";
 import {presetRest, resetRest, showSound, stopwatch, toggleRest} from "./timers.js";
-import {loadTrainExtras, refreshRunning, renderTrain, running, sendUnsaved, tick} from "./workout.js";
+import {afterUpdate, showUpdate} from "./updates.js";
+import {loadTrainExtras, refreshRunning, renderTrain, running, sendUnsaved, sleepTrain, tick, wakeTrain} from "./workout.js";
 
 $$("[data-icon]").forEach(b => b.insertAdjacentHTML("afterbegin", icon(b.dataset.icon)));
 const views = {train: () => { renderTrain(); return loadTrainExtras(); }, plans: renderPlans, history: renderHistory, progress: renderProgress, settings: renderSettings};
@@ -51,7 +53,7 @@ function help() {
   openDialog(`<h2>Keyboard</h2><table>${keys.map(([k, t]) => `<tr><td><kbd>${k}</kbd></td><td>${t}</td></tr>`).join("")}</table><div class="buttons"><button class="primary" data-do="close">Close</button></div>`);
 }
 document.addEventListener("keydown", e => {
-  if (e.ctrlKey || e.altKey || e.metaKey || $("#dialog").open) return;
+  if (app.asleep || e.ctrlKey || e.altKey || e.metaKey || $("#dialog").open) return;
   const t = e.target, key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (t.matches("tr[data-do]") && (key === "Enter" || key === " ")) { e.preventDefault(); return run(actions[t.dataset.do], t); }
   if (app.view !== "train") return;
@@ -78,14 +80,38 @@ addEventListener("beforeunload", e => { if (isDirty()) e.preventDefault(); });
 
 // Notices when the plan file was changed in Excel, and tells the program that this window is still open.
 async function ping() {
-  const {plan_version: found} = await api("ping");
+  if (app.asleep) return;
+  const {plan_version: found, update} = await api("ping");
+  showUpdate(update);
   if (app.state && found !== app.state.plan_version && !isDirty()) { await reload(); toast("Plans reloaded."); }
 }
 addEventListener("focus", () => ping().catch(() => {}));
 setInterval(() => ping().catch(() => {}), 15000);
 setInterval(tick, 200);
 
+// Only one window runs the workout. A new one takes over, so starting Setwright twice does no harm.
+const takeOver = () => navigator.locks ? new Promise(done => {
+  navigator.locks.request("setwright-main", {steal: true}, () => { done(); return new Promise(() => {}); }).catch(fallAsleep);
+}) : Promise.resolve();
+function fallAsleep() {
+  app.asleep = true;
+  sleepTrain();
+  $("#asleep").showModal();
+  if (!isDirty()) setTimeout(() => { if (app.asleep) window.close(); }, 400);  // where the browser allows it
+}
+$("#asleep").addEventListener("cancel", e => e.preventDefault());
+actions["wake-up"] = async () => {
+  await takeOver();
+  app.asleep = false;
+  $("#asleep").close();
+  wakeTrain();
+  await reload();
+  connectPhone();
+};
+
 (async () => {
+  await takeOver();
+  wakeTrain();
   await loadState();
   showSound();
   refreshRunning();
@@ -94,4 +120,6 @@ setInterval(tick, 200);
   if (running()) toast("Your workout is still running.");
   const problem = await sendUnsaved();
   if (problem) toast("An earlier workout is not saved yet: " + problem, {error: true});
+  afterUpdate();
+  if (app.state.first_start && !running()) introduce();
 })().catch(fail);

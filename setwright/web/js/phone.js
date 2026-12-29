@@ -16,7 +16,7 @@ function ages(state) {
     hold: state.hold && {...state.hold, start: ago(state.hold.start)}};
 }
 async function push(force = false) {
-  if (!link?.on) return;
+  if (!link?.on || app.asleep) return;
   dirty = true;
   if (sending) return;
   sending = true;
@@ -35,7 +35,7 @@ async function listen() {
   if (listening) return;
   listening = true;
   try {
-    while (link?.on) {
+    while (link?.on && !app.asleep) {
       try {
         const answer = await api("phone/commands", {client, connected});
         if (answer.stop) break;
@@ -64,7 +64,7 @@ export function connectPhone() {
   navigator.locks?.request("setwright-window-" + client, () => new Promise(() => {}));
   apply(app.state.phone).catch(fail);
 }
-addEventListener("focus", () => { if (link?.on && !listening) push(true).then(listen).catch(() => {}); });
+addEventListener("focus", () => { if (link?.on && !listening && !app.asleep) push(true).then(listen).catch(() => {}); });
 
 // ---------- dialog ----------
 let dialog = null;

@@ -195,6 +195,13 @@ dialog .buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; } 
 #toasts { position: fixed; left: calc(50% + var(--rail-width) / 2); bottom: 24px; transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 30; align-items: center; }
 .toast { display: flex; gap: 14px; align-items: center; background: #343943; border-radius: 14px; padding: 11px 18px; box-shadow: 0 10px 34px rgba(0,0,0,.5); animation: rise .16s ease-out; } .toast.error { background: #4a3520; color: #ffd9a8; } .toast button { min-height: 30px; padding: 3px 12px; background: rgba(255,255,255,.12); }
 
+input[aria-invalid], .item label input[aria-invalid]:not([type=checkbox]) { border-color: var(--warn); } #problem { margin: 14px 0 0; }
+.item .problem { margin: 0 12px 6px 42px; font-size: .87rem; color: var(--dim); } .item .problem.bad { color: var(--warn); } .item .problem:empty { display: none; }
+.form-row { gap: 12px; align-items: flex-end; } .form-row label, .check-line { display: flex; } .form-row label { flex-direction: column; gap: 4px; font-size: .87rem; color: var(--dim); } .form-row #late-minutes { width: 100px; } dialog td input.short { width: 90px; text-align: left; }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 8px 0 14px; } .choices button { display: block; text-align: left; padding: 14px 16px; border-radius: 15px; white-space: normal; font-weight: 400; } .choices b { display: block; font-weight: 600; } .choices button.on { box-shadow: inset 0 0 0 2px var(--accent); }
+.intro-dots { display: flex; gap: 6px; margin-bottom: 16px; } .intro-dots i { width: 26px; height: 5px; border-radius: 3px; background: var(--card3); } .intro-dots i.on { background: var(--accent); }
+.intro-list { padding-left: 1.2em; } .intro-list li { margin-bottom: 10px; } .check-line { gap: 12px; align-items: flex-start; margin-top: 18px; cursor: pointer; } .check-line input { margin-top: 3px; }
+
 /* Smaller windows */
 @media (max-width: 1100px) { :root { --rail-width: 72px; } .overview { grid-template-columns: minmax(0, 1fr); } .overview aside { order: -1; } .train { grid-template-columns: minmax(0, 1fr) 300px; } }
 @media (max-width: 1100px) and (min-width: 761px) { .brand span, #rail button:not(#mini) span { display: none; } #rail button { justify-content: center; } #rail .brand { justify-content: center; padding: 0 0 20px; } }

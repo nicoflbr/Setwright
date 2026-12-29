@@ -56,6 +56,24 @@ def write_atomic(path, data):
         raise
 
 
+def explain(error):
+    """What went wrong with a file, in words that help."""
+    where = str(error.filename or "") if isinstance(error, OSError) else ""
+    code = getattr(error, "winerror", None)
+    if isinstance(error, PermissionError) or code == 5:
+        return "Windows does not allow writing to %s. Another program may have it open, or the folder is protected." % (where or "this place")
+    if isinstance(error, FileNotFoundError) or code in (3, 21, 53, 67):
+        return "%s was not found. Is the drive connected?" % (where or "The folder")
+    if getattr(error, "errno", None) == 28 or code == 112:
+        return "The drive is full. Please free up some space and try again."
+    return str(error)
+
+
+def cache_folder():
+    """Window profile, error log and downloaded updates: nothing the user would miss."""
+    return Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Setwright"
+
+
 def documents_folder():
     """The user's Documents folder, also when it is redirected to OneDrive."""
     if os.name == "nt":

@@ -1,13 +1,14 @@
 // The Train view: choosing a plan, running a workout step by step, finishing and saving it.
 import {$, $$, actions, ago, api, app, baseName, cleanSets, clock, closeDialog, day, esc, fail, goalReached, goalText, html, isNumber, isoDay, DAYS, load, loadState,
-  memory, minutes, num, openDialog, parseSets, picked, planned, plural, scale, setText, toast, toNumber, unit, ask} from "./core.js";
-import {addRest, isHolding, isResting, resetRest, restCard, restText, startRest, stopHold, tickHold, tickRest, timerState, toggleHold, useDefaultRest, wakeAudio} from "./timers.js";
+  memory, checkSets, minutes, num, openDialog, parseSets, problem, picked, planned, plural, scale, setText, toast, toNumber, unit, ask} from "./core.js";
+import {addRest, isHolding, isResting, resetRest, restCard, restText, sleepTimers, startRest, stopHold, tickHold, tickRest, timerState, toggleHold, useDefaultRest, wakeAudio, wakeTimers} from "./timers.js";
 import {icon} from "./icons.js";
+import {readableSets, readResult} from "./results.js";
 import {coachDialog} from "./coach.js";
 import {base64Of, storyDialog, workoutImage} from "./story.js";
 
 let S = memory("session");  // the running workout, survives closing the window
-let chosen = memory("plan"), chosenToday = false, wake = null, saved = null, finished = null;
+let chosen = memory("plan"), chosenToday = false, wake = null, saved = null, finished = null, unread = false, sure = "";  // unread: the result field holds something that is no number
 const openBlocks = new Set();
 export const running = () => S;
 
@@ -15,7 +16,10 @@ const plans = () => app.state.plans;
 const plan = () => plans().find(p => p.name === chosen) || plans()[0] || null;
 const step = () => S.steps[S.i];
 const isExercise = s => s && s.type === "exercise";
-const keep = () => { memory("session", S); app.touched(); };
+const keep = () => { if (S) S.last = Date.now(); memory("session", S); app.touched(); };
+/** Another window took over, or this one is in charge again. */
+export function sleepTrain() { S = null; sleepTimers(); keepAwake(false); }
+export function wakeTrain() { S = memory("session"); wakeTimers(); if (S) keepAwake(true); }
 useDefaultRest(() => S && !S.done && step().rest);
 
 // Plans named after weekdays ("Mon Planche", "Beine (Di oder Do)") are preselected on their day.
@@ -44,7 +48,39 @@ async function keepAwake(on) {
 }
 document.addEventListener("visibilitychange", () => { if (S && document.visibilityState === "visible") keepAwake(true); });
 
+// ---------- a forgotten workout ----------
+const IDLE = 60 * 60e3;  // nobody rests that long
+const isForgotten = () => !!S && !S.pausedAt && Date.now() - (S.last ??= Date.now()) > IDLE + 1000 * Math.max(step().rest || 0, step().unit === "sec" ? step().value || 0 : 0);
+/** The time since the last entry does not count. */
+function dropIdle() {
+  S.pausedMs += Date.now() - S.last;
+  resetRest();
+  keep();
+}
+let asking = false;
+function askForgotten() {
+  if (asking || $("#dialog").open || app.asleep || !isForgotten()) return;
+  asking = true;
+  const last = new Date(S.last), hours = Math.floor((Date.now() - S.last) / 36e5), time = `${String(last.getHours()).padStart(2, "0")}:${String(last.getMinutes()).padStart(2, "0")}`;
+  let count = false, after = renderTrain;
+  const d = openDialog(`<h2>Are you still training?</h2><p>Your workout <b>${esc(S.plan)}</b> is still running, but the last entry was ${ago(isoDay(last))} at ${time}, ${plural(hours, "hour")} ago.</p>
+    <div class="buttons"><button class="primary" id="idle-finish">Finish it, up to ${time}</button><button data-do="close">Go on without the break</button><button class="quiet" id="idle-count">Count all of the time</button></div>`,
+    {onClose: () => { asking = false; if (S) { if (count) keep(); else dropIdle(); after(); } }});
+  $("#idle-finish", d).onclick = () => { after = () => { renderTrain(); finishDialog(); }; closeDialog(); };
+  $("#idle-count", d).onclick = () => { count = true; closeDialog(); };
+}
+
 // ---------- running ----------
+/** Higher than this is more likely a typing mistake than a record. */
+const limitOf = s => { const known = Math.max(s.goal?.value || 0, s.value || 0, s.history?.best || 0), sec = s.unit === "sec"; return known ? Math.max(sec ? 600 : 60, known * 4) : sec ? 3600 : 200; };
+/** Whether the result field can be logged. If not, it says why. */
+function entryIsFine() {
+  const s = step(), say = text => { const el = $("#hit"); if (el) { setText(el, text); el.className = "bad"; } $("#entry")?.focus(); $("#entry")?.select(); return false; };
+  if (unread) return say(`Please enter one number, for example ${num(s.value || 12)}.`);
+  const key = position() + ":" + S.entry;
+  if (S.entry > limitOf(s) && sure !== key) { sure = key; return say(`${num(S.entry)}${unit(s.unit)}? Press “done” again if that is right.`); }
+  return true;
+}
 function suggestion() {
   const s = step(), done = (S.values[S.i] || [])[S.set];
   if (done != null) return done;
@@ -83,11 +119,13 @@ function goTo(i, set = 0) {
   renderTrain();
   $(".step.here")?.scrollIntoView({block: "nearest"});
 }
-function next(record = true) {
+function next(record = true, checked = false) {
   if (!S) return start();
   if (S.done) return finishDialog();
-  stopHold();
   const s = step();
+  if (record && !checked && isExercise(s) && !entryIsFine()) return;
+  stopHold();
+  if (record && !checked && isExercise(s) && s.main && S.entry == null) toast(`${baseName(s.name)}: this set was not logged, the field was empty.`, {action: "Go back", run: back, time: 7000});
   if (record && isExercise(s) && S.entry != null) (S.values[S.i] ??= [])[S.set] = S.entry;
   if (record && isExercise(s) && S.set < s.sets - 1) {
     S.set++;
@@ -123,6 +161,7 @@ function pause() {
 }
 function change(by) {
   if (!S || S.done || !isExercise(step())) return;
+  unread = false;
   S.entry = Math.max(0, (S.entry ?? step().value ?? 0) + by);
   keep();
   if ($("#entry")) $("#entry").value = S.entry;
@@ -131,6 +170,7 @@ function change(by) {
 function setWeight(text) {
   // The same exercise further down (the other sets of a superset) uses the new weight, too.
   const name = baseName(step().name), before = step().weight;
+  text = text.replace(/(\d)\s*(?:kg|lbs?)\.?\s*$/i, "$1");
   S.steps.forEach((s, i) => { if (i >= S.i && isExercise(s) && baseName(s.name) === name && s.weight === before) S.weights[i] = text.trim(); });
   keep();
   showHit();
@@ -152,7 +192,8 @@ function showHit() {
 
 // ---------- screen ----------
 export function renderTrain() {
-  if (app.view !== "train") return;
+  if (app.view !== "train" || app.asleep) return;
+  unread = false;
   chooseForToday();
   const view = $("#view");
   document.body.classList.toggle("training", !!S);
@@ -253,6 +294,7 @@ export function tick() {
   } else if (document.title !== "Setwright") document.title = "Setwright";
   tickRest();
   tickHold();
+  askForgotten();
 }
 
 // Fills in what needs the workout list, after the page is already there.
@@ -274,7 +316,7 @@ function noteDialog() {
   if (!S) return;
   const about = S.done ? "" : baseName(step().name);
   const d = openDialog(`<h2>Note</h2><p class="dim">${about ? "About: " + esc(about) : "About the workout"}</p><textarea id="note" rows="3" placeholder="For example: left shoulder pulled in the first set"></textarea>
-    <div class="buttons"><button class="primary" id="note-save">Save note</button><button data-do="close">Cancel</button></div>`);
+    <div class="buttons"><button class="primary" id="note-save">Save note</button><button data-do="close">Cancel</button></div>`, {guard: true});
   const save = () => { const t = $("#note").value.trim(); if (t) { S.notes.push((about ? about + ": " : "") + t); keep(); } closeDialog(); renderTrain(); };
   $("#note-save", d).onclick = save;
   $("#note", d).onkeydown = e => { if (e.key === "Enter" && e.ctrlKey) save(); };
@@ -286,23 +328,39 @@ function finishDialog() {
   if (!S) return;
   const journal = app.state.settings.journal, lastWhere = app.state.journal.entries.find(e => e.where)?.where || "";
   const rows = S.steps.map((s, i) => isExercise(s) ? `<tr><td>${esc(s.name)}<br><span class="dim small">${esc(planned(s))} ${esc(load(weightOf(s, i)))}</span></td>
-    <td class="right"><input data-step="${i}" value="${(S.values[i] || []).filter(v => v != null).join("/")}" placeholder="not done" aria-label="Sets of ${esc(s.name)}"></td></tr>` : "").join("");
+    <td class="right"><input data-step="${i}" value="${esc(S.typed?.[i] ?? (S.values[i] || []).filter(v => v != null).join("/"))}" placeholder="not done" aria-label="Sets of ${esc(s.name)}"></td></tr>` : "").join("");
   const d = openDialog(`<h2>Finish workout?</h2><p class="dim">${esc(S.plan)}, ${clock(activeMs() / 1000)}. One value per set, separated by a slash. Empty means not done.</p><div class="list"><table>${rows}</table></div>
-    ${journal ? `<div class="label">Pain right now (0 is none)</div><div class="scale" id="pain">${scale("pick", null)}</div><p><input id="where" style="width:100%" value="${esc(lastWhere)}" placeholder="Where? For example: elbow" aria-label="Where does it hurt"></p>` : ""}
+    ${journal ? `<div class="label">Pain right now (0 is none)</div><div class="scale" id="pain">${scale("pick", S.pain)}</div><p><input id="where" style="width:100%" value="${esc(S.where ?? lastWhere)}" placeholder="Where? For example: elbow" aria-label="Where does it hurt"></p>` : ""}
     <textarea id="notes" rows="2" placeholder="Notes" aria-label="Notes">${esc(S.notes.join("\n"))}</textarea>
-    <div class="buttons"><button class="primary large" id="save">Save workout</button><button data-do="close">Keep training</button><span class="grow"></span><button class="danger" id="discard">Discard</button></div>`);
+    <div class="buttons"><button class="primary large" id="save">Save workout</button><button data-do="close">Keep training</button><span class="grow"></span><button class="danger" id="discard">Discard</button></div>`, {onClose: () => { if (S) { take(); keep(); renderTrain(); } }});
+  const inputs = $$("input[data-step]", d), confirmed = new Set(), notes = $("#notes", d), pain = $("#pain", d), where = $("#where", d);  // they keep their values after the dialog was emptied
+  /** Whatever was typed here belongs to the running workout, also if the dialog is closed again. */
+  const take = () => {
+    S.typed = {};
+    for (const x of inputs) {
+      if (x.value === x.defaultValue && !x.defaultValue.match(/[^\d./]/)) continue;
+      if (!readableSets(x.value)) S.typed[x.dataset.step] = x.value;
+      else S.values[x.dataset.step] = cleanSets(x.value).split("/").filter(Boolean).map(v => v === "-" ? null : parseFloat(v));
+    }
+    S.notes = notes.value.trim() ? [notes.value.trim()] : [];
+    if (journal) { S.pain = picked(pain); S.where = where.value; }
+    if (isExercise(step()) && !S.done) S.entry = suggestion();
+  };
   $("#save", d).onclick = () => {
+    if (!checkSets(inputs.map(input => ({input, name: baseName(S.steps[input.dataset.step].name), limit: limitOf(S.steps[input.dataset.step])})), confirmed)) return;
+    if (!inputs.some(x => parseSets(x.value).length) && !confirmed.has("")) { confirmed.add(""); return problem("No sets are logged. Click “Save workout” again to save only the time, or choose “Discard”."); }
     $("#save", d).disabled = true;
     return finish($$("input[data-step]", d).map(input => ({i: +input.dataset.step, text: input.value})),
       {pain: $("#pain", d) ? picked($("#pain", d)) : "", where: $("#where", d)?.value || "", notes: $("#notes", d).value});
   };
   $("#discard", d).onclick = async () => {
     closeDialog();
-    if (await ask("Discard this workout?", "Nothing of it will be saved.", "Discard", {danger: true})) end();
+    if (await ask("Discard this workout?", "Nothing of it will be saved.", "Discard", {danger: true})) end(); else finishDialog();
   };
 }
 /** results: [{i: step, text: "12/10/8"}], feedback: {pain, where, notes} */
 async function finish(results, feedback) {
+  if (isForgotten()) dropIdle();
   closeBlock();
   const sets = results.filter(x => /\d/.test(x.text)).map(({i, text}) => {
     const s = S.steps[i];
@@ -379,7 +437,7 @@ export function snapshot() {
   if (!S) return {running: false, selected: plan()?.name, saved, plans: plans().filter(p => p.steps.length).map(p => ({name: p.name, exercises: plural(exercises(p), "exercise") + (p.seconds >= 60 ? `, about ${minutes(p.seconds)}` : ""), last: app.cache.workouts ? lastDone(p.name) : ""}))};
   const s = step(), exercise = isExercise(s), following = S.steps[S.i + 1], h = s.history, again = exercise && S.set < s.sets - 1;
   return {running: true, id: S.start, at: position(), plan: S.plan, done: S.done, paused: !!S.pausedAt, clock: {start: S.start + S.pausedMs, stopped: S.pausedAt},
-    block: S.blocks[s.block].name, i: S.i, n: S.steps.length, type: s.type, name: s.name, target: s.type === "rest" ? "" : s.target, per_side: !!s.per_side, notes: s.notes || "",
+    block: S.blocks[s.block].name, i: S.i, n: S.steps.length, type: s.type, name: s.name, target: s.type === "rest" ? "" : s.target, per_side: !!s.per_side, notes: s.notes || "", main: !!s.main, limit: exercise ? limitOf(s) : null,
     results: (S.values[S.i] || []).map(v => v == null ? null : num(v)), set: S.set, sets: s.sets || 1, entry: S.entry, fallback: s.value, seconds: s.unit === "sec", load: exercise ? weightOf(s, S.i) || "" : "", unit: app.state.settings.weight_unit,
     goal: exercise && s.main && s.goal ? {text: goalText(s), value: s.goal.value} : null, best: exercise && h && sameWeight(s, S.i) ? h.best : null,
     last: exercise && h ? `${h.last_sets.map(v => num(v)).join(" / ")}, ${ago(h.last_date)}` : "", ready: exercise && s.main && s.streak >= 2, can_hold: exercise && s.unit === "sec" && !!s.value,
@@ -407,13 +465,14 @@ export function remote(c) {
   }
   if (c.do === "story") return storyForPhone(c.id);
   if (!S) return;
+  if (isForgotten()) dropIdle();
   const here = c.at === position(), value = c.value;
   const result = v => { if (isExercise(step()) && !S.done && (v === null || Number.isFinite(v) && v >= 0 && v < 1e5)) S.entry = v; };
   switch (c.do) {
     case "next": case "skip":
       if (!here || S.done) return;
       if (c.do === "next" && value !== undefined) result(value);
-      return next(c.do === "next");
+      return next(c.do === "next", true);
     case "back": return here ? back() : undefined;
     case "entry": if (here) { result(value); keep(); renderTrain(); } return;
     case "weight": if (here && isExercise(step()) && !S.done && typeof value === "string") { setWeight(value.slice(0, 40)); renderTrain(); } return;
@@ -423,6 +482,10 @@ export function remote(c) {
     case "rest-stop": return resetRest();
     case "jump": return Number.isInteger(value) ? goTo(value) : undefined;
     case "note": if (typeof value === "string" && value.trim()) { S.notes.push((S.done ? "" : baseName(step().name) + ": ") + value.trim()); keep(); renderTrain(); } return;
+    case "discard":  // offered on the phone only if nothing was logged
+      if (c.id !== S.start || S.steps.some((_, i) => (S.values[i] || []).some(v => v != null))) return;
+      closeDialog();
+      return end();
     case "finish":
       if (c.id !== S.start) return;
       return finish(S.steps.map((s, i) => ({i, text: isExercise(s) ? (S.values[i] || []).filter(v => v != null).join("/") : ""})),
@@ -448,6 +511,6 @@ Object.assign(actions, {
 });
 document.addEventListener("input", e => {
   if (!S || S.done) return;
-  if (e.target.id === "entry") { S.entry = toNumber(e.target.value); keep(); showHit(); }
+  if (e.target.id === "entry") { const v = readResult(e.target.value); unread = v === undefined; S.entry = v ?? null; keep(); showHit(); }
   if (e.target.id === "load") setWeight(e.target.value);
 });

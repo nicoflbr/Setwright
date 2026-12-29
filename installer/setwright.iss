@@ -37,6 +37,8 @@ SetupIconFile=..\assets\setwright.ico
 WizardSmallImageFile=..\assets\wizard-small.bmp,..\assets\wizard-small-2x.bmp
 LicenseFile=..\LICENSE
 CloseApplications=no
+; The program looks for this name and does not start while its files are being replaced.
+SetupMutex=SetwrightSetup
 
 [Languages]
 Name: "en"; MessagesFile: "compiler:Default.isl"
@@ -60,12 +62,35 @@ Name: "{autoprograms}\Setwright"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\Setwright"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchNow}"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\{#AppExe}"; Parameters: "--after-setup"; Description: "{cm:LaunchNow}"; Flags: postinstall nowait skipifsilent
+; After an update from inside the program, or if it was started while the setup was running
+Filename: "{app}\{#AppExe}"; Parameters: "--after-setup"; Flags: nowait skipifnotsilent; Check: StartAgain
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{localappdata}\Setwright"
 
 [Code]
+function OpenProcess(Access: Cardinal; Inherit: Boolean; Id: Cardinal): THandle; external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Milliseconds: Cardinal): Cardinal; external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): Boolean; external 'CloseHandle@kernel32.dll stdcall';
+
+function StartAgain(): Boolean;
+begin
+  Result := (ExpandConstant('{param:RELAUNCH|0}') = '1') or FileExists(ExpandConstant('{localappdata}\Setwright\start-after-update'));
+end;
+
+{ An update starts the setup while the program is about to end. Its files are only free after that. }
+procedure WaitForProgram();
+var
+  Handle: THandle;
+begin
+  Handle := OpenProcess($00100000, False, StrToIntDef(ExpandConstant('{param:WAITPID|0}'), 0));
+  if Handle <> 0 then begin
+    WaitForSingleObject(Handle, 30000);
+    CloseHandle(Handle);
+  end;
+end;
+
 { Asks a running copy to close. A workout in progress is kept and continues at the next start. }
 procedure QuitRunning();
 var
@@ -78,6 +103,7 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
+  WaitForProgram();
   QuitRunning();
 end;
 

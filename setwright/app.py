@@ -12,8 +12,10 @@ import webbrowser
 from pathlib import Path
 
 from setwright import APP_NAME, __version__, location, server
+from setwright.files import cache_folder
 
 PORT = 47811
+START_LATER = "start-after-update"  # the setup looks for this file, too
 BROWSERS = (
     r"%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe",
     r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe",
@@ -22,11 +24,6 @@ BROWSERS = (
     r"%LocalAppData%\Google\Chrome\Application\chrome.exe",
 )
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-
-
-def cache_folder():
-    """Window profile and error log: nothing the user would miss."""
-    return Path(os.environ.get("LOCALAPPDATA") or Path.home()) / APP_NAME
 
 
 def _call(url, path, post=False):
@@ -127,17 +124,36 @@ def data_folder(ask=None):
     return location.default_folder()
 
 
+def start_later():
+    """While the setup replaces the program, a start would get in its way. The setup then starts it at the end."""
+    if not getattr(sys, "frozen", False):
+        return False
+    kernel32 = ctypes.windll.kernel32
+    kernel32.OpenMutexW.restype = ctypes.c_void_p
+    handle = kernel32.OpenMutexW(0x00100000, False, "SetwrightSetup")
+    if not handle:
+        return False
+    kernel32.CloseHandle(ctypes.c_void_p(handle))
+    cache_folder().mkdir(parents=True, exist_ok=True)
+    (cache_folder() / START_LATER).write_text("", encoding="utf-8")
+    return True
+
+
 def main(arguments=None):
     parser = argparse.ArgumentParser(prog="Setwright", description="Local-first strength training tracker")
     parser.add_argument("--data", help="data folder, instead of the one in the settings")
     parser.add_argument("--port", type=int, default=PORT)
     parser.add_argument("--serve", action="store_true", help="only start the server, without a window")
     parser.add_argument("--quit", action="store_true", help="close a running copy")
+    parser.add_argument("--after-setup", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--version", action="version", version=__version__)
     options = parser.parse_args(arguments)
     url = "http://127.0.0.1:%d/" % options.port
     if options.quit:
         return quit_running(url)
+    if not options.after_setup and start_later():
+        return
+    (cache_folder() / START_LATER).unlink(missing_ok=True)
     if is_running(url):
         if options.serve:
             raise SystemExit("Setwright is already running on port %d." % options.port)
@@ -147,8 +163,14 @@ def main(arguments=None):
     try:
         running = server.start(api, options.port)
     except OSError:
+        for _ in range(20):  # started twice at the same moment: the other copy is just coming up
+            if is_running(url):
+                return None if options.serve else open_window(url) and None
+            time.sleep(0.25)
         raise RuntimeError("Port %d is used by another program. Close it, or start Setwright with --port and another number." % options.port)
     api.phone.start()
+    if not options.serve:
+        api.updater.watch(lambda: api.settings["auto_update"])
     try:
         if options.serve:
             while not api.quit.wait(1):
@@ -159,6 +181,9 @@ def main(arguments=None):
         api.phone.stop()
         running.shutdown()
         running.server_close()
+    if api.restart or not options.serve and api.settings["auto_update"]:
+        if not api.updater.install(restart=api.restart) and api.restart:  # the user expects the window to come back
+            subprocess.Popen([sys.executable, "--after-setup"], close_fds=True)
 
 
 def run():

@@ -345,7 +345,16 @@ def delete(path, backups, name):
         book.delete_sheet(name)
     except xlsx.XlsxError as error:
         raise PlanError(str(error))
-    _store(book, Path(path), backups)
+    return _store(book, Path(path), backups)
+
+
+def restore(path, backup, seen):
+    """Brings back the file from before a deletion, unless it was changed since."""
+    if version(path) != seen:
+        raise PlanConflict("The plan file was changed in the meantime. The deleted plan is in the folder Backups: %s" % backup.name)
+    if is_locked(path):
+        raise PlanError("The plan file is open in Excel. Please close it there and try again.")
+    write_atomic(path, read_shared(backup))
 
 
 def apply_changes(path, backups, name, changes):

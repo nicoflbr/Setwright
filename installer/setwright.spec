@@ -15,8 +15,8 @@ analysis = Analysis(
     [str(ROOT / "installer" / "start.py")],
     pathex=[str(ROOT)],
     datas=[(str(ROOT / "setwright" / "web"), "setwright/web"), (str(ROOT / "setwright" / "data"), "setwright/data")],
-    # Setwright only talks plain HTTP to itself, so encryption, tests and window toolkits can stay out.
-    excludes=["_ssl", "ssl", "_hashlib", "tkinter", "unittest", "pydoc", "doctest", "test", "sqlite3", "asyncio", "multiprocessing",
+    # Tests and window toolkits can stay out. Encryption is needed to load updates.
+    excludes=["tkinter", "unittest", "pydoc", "doctest", "test", "sqlite3", "asyncio", "multiprocessing",
               "concurrent", "lzma", "_lzma", "bz2", "_bz2", "_decimal", "PIL"],
 )
 exe = EXE(

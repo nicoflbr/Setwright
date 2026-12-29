@@ -17,7 +17,11 @@ DEFAULTS = {
     "coach_profile": "",
     "share_port": 47822,
     "phone_port": 47823,
+    "auto_update": False,     # asks GitHub for new versions, so only after the user switched it on
 }
+NAMES = {"plan_file": "Plan file", "image_folder": "Folder for story images", "weight_unit": "Weight unit", "prefill": "Suggested result",
+         "hold_countdown": "Hold timer countdown", "journal": "Pain journal", "pain_limit": "Warn from pain level", "coach": "Use the coach",
+         "coach_profile": "About you", "share_port": "Port for phone sharing", "phone_port": "Port for the phone during a workout", "auto_update": "Automatic updates"}
 CHOICES = {"weight_unit": ("kg", "lb"), "prefill": ("target", "last", "empty")}
 RANGES = {"hold_countdown": (0, 60), "pain_limit": (1, 10), "share_port": (1024, 65535), "phone_port": (1024, 65535)}
 
@@ -31,6 +35,16 @@ def _valid(key, value):
     return isinstance(value, str) and len(value) < 5000 and (key not in CHOICES or value in CHOICES[key])
 
 
+def _problem(key):
+    if key not in DEFAULTS:
+        return "Unknown setting: %s" % key
+    if key in RANGES:
+        return "%s: please enter a whole number from %d to %d." % ((NAMES[key],) + RANGES[key])
+    if key == "coach_profile":
+        return "About you: the text is too long, 4,900 characters are possible."
+    return "%s: this value is not possible." % NAMES[key]
+
+
 def _path(value, default):
     return Path(os.path.expandvars(os.path.expanduser(value))) if value.strip() else default
 
@@ -40,6 +54,7 @@ class Settings:
         self.folder = Path(folder)
         self.file = self.folder / "settings.json"
         self.values = dict(DEFAULTS)
+        self.app_port = 0
         try:
             stored = json.loads(self.file.read_text(encoding="utf-8-sig"))
             self.values.update({k: v for k, v in stored.items() if k in DEFAULTS and _valid(k, v)})
@@ -49,13 +64,18 @@ class Settings:
     def update(self, changes):
         for key, value in changes.items():
             if key not in DEFAULTS or not _valid(key, value):
-                raise ValueError("Invalid value for %s." % key)
+                raise ValueError(_problem(key))
         merged = dict(self.values, **changes)
+        if ("share_port" in changes or "phone_port" in changes) and len({merged["share_port"], merged["phone_port"], self.app_port}) < 3:
+            raise ValueError("This port is already used by another function of Setwright. Please choose another number.")
         plan = _path(merged["plan_file"], self.folder / "Plans.xlsx")
-        if merged["plan_file"].strip() and (not plan.is_absolute() or plan.suffix.lower() != ".xlsx" or not plan.is_file()):
-            raise ValueError("The plan file has to be the full path of an existing .xlsx file.")
+        if changes.get("plan_file", "").strip():
+            if plan.suffix.lower() != ".xlsx":
+                raise ValueError("The plan file has to be an Excel file that ends with .xlsx. Click Browse to choose it.")
+            if not plan.is_absolute() or not plan.is_file():
+                raise ValueError("There is no such file: %s. Click Browse to choose it." % plan)
         if merged["image_folder"].strip() and not _path(merged["image_folder"], self.folder).is_absolute():
-            raise ValueError("The image folder has to be a full path.")
+            raise ValueError("The folder for story images has to be a full path. Click Browse to choose it.")
         write_atomic(self.file, json.dumps(merged, indent=2, ensure_ascii=False).encode("utf-8"))
         self.values = merged
 

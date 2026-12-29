@@ -4,10 +4,28 @@ All notable changes to Setwright. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
-## [1.5.1] - 2026-12-29
+## [1.6.0] - 2026-12-29
+
+### Added
+- **Updates** (Settings): check for a new version with one click, or switch on automatic updates. They are loaded in the background, checked against the published SHA-256 and installed when you close Setwright, never during a workout. Off by default, and nothing is asked before you want it.
+- **Add workout** in the history, for training without the PC.
+- **Undo** after deleting a workout or a plan.
+- **Browse** for the plan file, the folder for story images and the data folder, instead of typing a path.
+- A short introduction at the first start: weight unit, plan, phone and updates. It can be skipped.
+
+### Changed
+- **A forgotten workout** no longer counts the whole night: after an hour without any input Setwright asks and offers to leave that time out.
+- A workout without a single set is only saved after a second confirmation, and can be discarded on the phone, too.
+- The plan editor points out missing names, plans without an exercise and targets without a number, right at the field.
+- Messages say what is wrong and what is possible, for example the allowed range of a setting. Ports that Setwright already uses are refused.
+- **Compare** shows every set instead of only the best one.
 
 ### Fixed
-- **Compare** counts all sets instead of only the best one: 8/8/8 after 9/7/7 is progress, not a step back. If one day has more sets, only the first ones that both have are compared. The table shows every set.
+- **Setwright opened twice:** both windows ran the same workout and overwrote each other's sets. Now only the window opened last goes on. Two starts at the same moment no longer end with an error.
+- **Typing mistakes:** `12 reps` was silently not logged, and an unreadable entry in the history removed the exercise. Now `12 reps`, `3x12`, `1:30` and `2 min` are understood, everything else is pointed out. Unusually high results have to be confirmed. Also on the phone.
+- **Rest in the plan editor:** `2 min` was saved as 2 seconds and `1:30` as 1 second.
+- Notes and corrections typed at the end of a workout, in the history or on the phone are no longer lost when the dialog is closed.
+- **Compare** counts all sets instead of only the best one: 8/8/8 after 9/7/7 is progress, not a step back. If one day has more sets, only the first ones that both have are compared.
 - The comparison no longer has a scroll bar without a reason.
 
 ## [1.5.0] - 2026-12-29

@@ -39,6 +39,9 @@ export function restText() {
 }
 /** For the phone. */
 export const timerState = () => ({rest: rest.start || rest.before ? {goal: rest.goal, start: rest.start, before: rest.before, label: rest.label} : null, hold});
+/** Another window took over: no sounds from here. */
+export function sleepTimers() { silence(restTones); silence(holdTones); hold = null; rest = {...rest, start: null}; tickHold(); }
+export function wakeTimers() { rest = memory("rest") || {goal: 120, start: null, before: 0, label: ""}; planRestTones(); }
 export const isHolding = () => !!hold;
 export const isResting = () => !!rest.start && rest.goal != null;
 export function tickRest() {
@@ -88,4 +91,3 @@ Object.assign(actions, {
   "rest-add": el => addRest(+el.dataset.n),
   sound() { sound = !sound; memory("sound", sound); if (sound) planRestTones(); else { silence(restTones); silence(holdTones); } showSound(); },
 });
-if (rest.start) planRestTones();

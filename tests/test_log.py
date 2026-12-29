@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 from setwright import exercises, stats, text
-from setwright.store import SETS, WORKOUTS, Store
+from setwright.store import SETS, WORKOUTS, Store, StoreError
 
 
 def ms(*when):
@@ -46,6 +46,43 @@ class LogTest(unittest.TestCase):
         self.store.delete_workout("2026-05-04", "18:30", "A")
         self.assertEqual([w["date"] for w in self.store.list_workouts()], ["2026-05-06"])
         self.assertEqual(len(self.store.sets.read()), 1)
+
+    def test_delete_and_bring_back(self):
+        for day in (4, 5, 6):
+            self.store.add_workout(workout((2026, 5, day, 18, 30), [done("Push-Up", str(day)), done("Dip", "5")]))
+        tables = (self.store.sets, self.store.journal, self.store.workouts)
+        before = [t.path.read_bytes() for t in tables]
+        self.store.delete_workout("2026-05-05", "18:30", "A")
+        with self.assertRaises(StoreError):
+            self.store.restore_workout("2026-05-04", "18:30", "A")
+        self.assertEqual(len(self.store.list_workouts()), 2)
+        self.store.restore_workout("2026-05-05", "18:30", "A")
+        self.assertEqual([t.path.read_bytes() for t in tables], before)
+        with self.assertRaises(StoreError):
+            self.store.restore_workout("2026-05-05", "18:30", "A")
+
+    def test_bring_back_after_a_new_workout(self):
+        for day in (4, 5):
+            self.store.add_workout(workout((2026, 5, day, 18, 30), [done("Push-Up", str(day))]))
+        self.store.delete_workout("2026-05-04", "18:30", "A")
+        self.store.add_workout(workout((2026, 5, 6, 18, 30), [done("Push-Up", "6")]))
+        self.store.restore_workout("2026-05-04", "18:30", "A")
+        self.assertEqual([r["Sets"] for r in self.store.sets.read()], ["4", "5", "6"])
+        self.assertEqual(len(self.store.list_workouts()), 3)
+
+    def test_a_typing_mistake_removes_nothing(self):
+        self.store.add_workout(workout((2026, 5, 4, 18, 30), [done("Push-Up", "12"), done("Dip", "5")]))
+        with self.assertRaises(StoreError) as caught:
+            self.store.update_workout("2026-05-04", "18:30", "A", ["13", "zwölf"], {"pain": 5})
+        self.assertIn("zwölf", str(caught.exception))
+        found = self.store.last_workout()
+        self.assertEqual(([s["sets"] for s in found["sets"]], found["journal"]["pain"]), (["12", "5"], "2"))
+
+    def test_a_workout_added_later_does_not_ask_for_pain(self):
+        now = dt.datetime(2026, 5, 5, 18, 30)
+        self.store.add_workout(workout((2026, 5, 4, 18, 30), [done("Push-Up", "12")], late=True))
+        self.assertEqual(self.store.last_workout()["journal"]["pain_24h"], "-")
+        self.assertIsNone(self.store.journal_overview(now)["due"])
 
     def test_locked_file_waits(self):
         import ctypes

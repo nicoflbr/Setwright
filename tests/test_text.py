@@ -13,6 +13,17 @@ class TextTest(unittest.TestCase):
         self.assertEqual(text.format_number(10), "10")
         self.assertEqual(text.format_number(7.25), "7.25")
 
+    def test_sets_as_people_type_them(self):
+        for typed, stored in {"12 reps": "12", "12 reps / 10 reps": "12/10", "12 Wdh.": "12", "40 sec/35s": "40/35", "40 Sek.": "40", "3x12": "12/12/12",
+                              "3 × 8,5": "8.5/8.5/8.5", "3 x 12 reps": "12/12/12", "12x": "12", "1:30": "90", "1:30/45": "90/45", "2 min": "120", "1,5 min": "90",
+                              "10/–/8": "10/-/8", "12, 10, 8 reps": "12/10/8"}.items():
+            self.assertEqual(text.clean_sets(typed), stored, typed)
+            self.assertTrue(text.readable_sets(typed), typed)
+        for good in ("", "  ", "-", "10/-/8"):
+            self.assertTrue(text.readable_sets(good), good)
+        for bad in ("zwölf", "9/viele", "-5", "12kg", "12-10-8", "99x5", "1.2.3"):
+            self.assertFalse(text.readable_sets(bad), bad)
+
     def test_rest(self):
         cases = {"90": 90, "2 min": 120, "1:30": 90, 0.0625: 90, 120.0: 120, "": 0, None: 0, "90 sec": 90}
         for value, seconds in cases.items():

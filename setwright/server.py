@@ -6,12 +6,13 @@ import os
 import sys
 import threading
 import time
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from setwright import __version__, coach, compare, exercises, location, phone, plans, share, stats
-from setwright.files import read_shared
+from setwright import __version__, coach, compare, exercises, location, phone, pickers, plans, share, stats, updates
+from setwright.files import explain, read_shared
 from setwright import settings
 from setwright.settings import Settings
 from setwright.store import Store, StoreError
@@ -19,7 +20,7 @@ from setwright.store import Store, StoreError
 WEB = Path(__file__).parent / "web"
 DATA = Path(__file__).parent / "data"
 MAX_BODY = 40 * 1024 * 1024
-EXPECTED = (plans.PlanError, StoreError, coach.CoachError, share.ShareError, location.LocationError, ValueError)
+EXPECTED = (plans.PlanError, StoreError, coach.CoachError, share.ShareError, location.LocationError, pickers.PickError, updates.UpdateError, ValueError)
 POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; "
           "manifest-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
 
@@ -46,6 +47,10 @@ class Api:
         self.last_ping = time.time()
         self.quit = threading.Event()
         self._cache = {}
+        self._deleted_plan = None  # (backup, version of the plan file after the deletion)
+        self.updater = updates.Updater()
+        self.updater.installed = self.updater.installed and not fixed
+        self.restart = False  # start again after an update
         if not self.settings["plan_file"] and not self.settings.plan_file.exists():
             plans.create_starter(self.settings.plan_file)
 
@@ -101,7 +106,8 @@ class Api:
         path = self.settings.plan_file
         result = {"version": __version__, "settings": self.settings.values, "plan_file": str(path), "data_folder": str(self.folder), "data_folder_fixed": self.fixed,
                   "image_folder": str(self.settings.image_folder), "coach_ready": bool(self.settings["coach"] and coach.find_claude()),
-                  "glossary": self._json_file("glossary.json"), "plans": [], "phone": self.phone.status(), "plan_version": self.plan_version(), "plan_error": None}
+                  "glossary": self._json_file("glossary.json"), "plans": [], "phone": self.phone.status(), "plan_version": self.plan_version(), "plan_error": None,
+                  "update": self.updater.status(), "first_start": not self.settings.file.exists() and not self.store.workouts.path.exists()}
         try:
             result["plans"] = self._plans()
         except StoreError as error:  # training has to work without the log, too
@@ -121,7 +127,7 @@ class Api:
     def get(self, path, query):
         if path == "/api/ping":
             self.last_ping = time.time()
-            return {"app": "setwright", "version": __version__, "plan_version": self.plan_version()}
+            return {"app": "setwright", "version": __version__, "plan_version": self.plan_version(), "update": self.updater.status()}
         if path == "/api/state":
             return self.state()
         if path == "/api/stats":
@@ -145,15 +151,20 @@ class Api:
             "/api/workout": lambda: self.store.add_workout(d),
             "/api/workout/update": lambda: self.store.update_workout(d["date"], d["start"], d["plan"], d["sets"], d.get("journal")),
             "/api/workout/delete": lambda: self.store.delete_workout(d["date"], d["start"], d["plan"]),
+            "/api/workout/restore": lambda: self.store.restore_workout(d["date"], d["start"], d["plan"]),
             "/api/pain": lambda: self.store.set_pain_24h(d["date"], d["start"], d["plan"], d.get("value")),
             "/api/plan/save": lambda: self.save_plan(d),
             "/api/plan/delete": lambda: self.delete_plan(d),
+            "/api/plan/restore": self.restore_plan,
             "/api/coach": lambda: self.ask_coach(d),
             "/api/coach/apply": lambda: self.apply_coach(d),
             "/api/image/save": lambda: {"file": str(share.save_image(self.settings.image_folder, d.get("name"), d.get("png")))},
             "/api/image/share": lambda: self.image_share.offer(d.get("name"), d.get("png"), self.settings["share_port"]),
             "/api/settings": lambda: self.settings.update(d),
             "/api/data-folder": lambda: self.move_data(d["folder"], d.get("use_existing") is True),
+            "/api/pick": lambda: self.pick(d.get("what")),
+            "/api/update/check": self.updater.check,
+            "/api/update/install": self.update_now,
             "/api/open": lambda: self.open(d.get("what")),
             "/api/phone": lambda: self.phone.status(),
             "/api/phone/switch": lambda: self.phone.switch(d["on"], d.get("new_key") is True),
@@ -186,7 +197,32 @@ class Api:
         with self.lock:
             if d.get("seen") and plans.version(self.settings.plan_file) != d["seen"]:
                 raise plans.PlanConflict("The plan file was changed in the meantime. Please reload it and try again.")
-            plans.delete(self.settings.plan_file, self.store.backups, d["name"])
+            backup = plans.delete(self.settings.plan_file, self.store.backups, d["name"])
+            self._deleted_plan = backup, plans.version(self.settings.plan_file)
+
+    def restore_plan(self):
+        with self.lock:
+            if not self._deleted_plan:
+                raise plans.PlanError("There is nothing to bring back. Older versions are in the folder Backups.")
+            plans.restore(self.settings.plan_file, *self._deleted_plan)
+            self._deleted_plan = None
+
+    def pick(self, what):
+        """Lets the user choose a file or folder in the usual Windows window."""
+        title, folder, start = {
+            "plan_file": ("Choose your plan file", False, self.settings.plan_file.parent),
+            "image_folder": ("Choose the folder for story images", True, self.settings.image_folder),
+            "folder": ("Choose the data folder", True, self.folder)}[what]
+        return {"path": pickers.choose(title, folder, start)}
+
+    def update_now(self):
+        """Loads the new version, then the program ends, is replaced and starts again."""
+        if not self.updater.installed:
+            raise updates.UpdateError("This copy was not installed with the setup. Please download the new version yourself.")
+        status = self.updater.prepare()
+        self.restart = True
+        self.quit.set()
+        return status
 
     def ask_coach(self, d):
         if not self.settings["coach"]:
@@ -224,7 +260,9 @@ class Api:
                 if inside and self.settings["plan_file"].strip():
                     settings.Settings(new).update({"plan_file": str(new / plan.relative_to(old))})
             location.remember(new)
-            self.folder, self.settings, self._cache = new, settings.Settings(new), {}
+            port = self.settings.app_port
+            self.folder, self.settings, self._cache, self._deleted_plan = new, settings.Settings(new), {}, None
+            self.settings.app_port = port
             self.store.use(new)
             self.phone.move(new)
             if not self.settings["plan_file"] and not self.settings.plan_file.exists():
@@ -234,6 +272,8 @@ class Api:
         return {"folder": str(new), "copied": count, "old": str(old)}
 
     def open(self, what):
+        if what == "releases":
+            return webbrowser.open(updates.PAGE) and None
         if what == "progressions" and not (self.folder / "progressions.json").exists():
             (self.folder / "progressions.json").write_bytes((DATA / "progressions.json").read_bytes())
         target = {"plans": self.settings.plan_file, "data": self.folder, "images": self.settings.image_folder,
@@ -288,7 +328,7 @@ def make_handler(api, port_of):
             except (KeyError, TypeError) as error:
                 return self._json({"error": "Incomplete request: %s" % error}, 400)
             except OSError as error:
-                return self._json({"error": "File error: %s" % error}, 500)
+                return self._json({"error": explain(error)}, 500)
             except Exception as error:
                 return self._json({"error": "Unexpected error: %r" % error}, 500)
             self._json({"error": "Not found"}, 404) if result is None else self._json(result)
@@ -339,5 +379,6 @@ class LocalServer(ThreadingHTTPServer):
 
 def start(api, port):
     server = LocalServer(("127.0.0.1", port), make_handler(api, lambda: server.server_address[1]))
+    api.settings.app_port = server.server_address[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server

@@ -1,3 +1,4 @@
+import ctypes
 import subprocess
 import sys
 import tempfile
@@ -5,6 +6,7 @@ import threading
 import time
 import types
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from setwright import app
@@ -51,6 +53,29 @@ class WaitTest(unittest.TestCase):
 
 
 class StartTest(unittest.TestCase):
+    def test_two_starts_at_the_same_moment(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "open_window", return_value=None) as window, mock.patch.object(app.time, "sleep"), \
+                mock.patch.object(app.server, "start", side_effect=OSError("in use")):
+            with mock.patch.object(app, "is_running", side_effect=[False, False, False, True]):
+                app.main(["--data", folder + "/data", "--port", "47994"])
+            self.assertEqual(window.call_count, 1)
+            with mock.patch.object(app, "is_running", return_value=False), self.assertRaises(RuntimeError):
+                app.main(["--data", folder + "/data", "--port", "47994"])
+
+    def test_start_during_an_update(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "cache_folder", return_value=Path(folder) / "cache"):
+            self.assertFalse(app.start_later())  # from source
+            kernel32 = ctypes.windll.kernel32
+            kernel32.CreateMutexW.restype = ctypes.c_void_p
+            with mock.patch.object(app.sys, "frozen", True, create=True):
+                self.assertFalse(app.start_later())
+                handle = kernel32.CreateMutexW(None, False, "SetwrightSetup")
+                try:
+                    app.main(["--port", "47994"])  # ends at once
+                finally:
+                    kernel32.CloseHandle(ctypes.c_void_p(handle))
+            self.assertTrue((Path(folder) / "cache" / app.START_LATER).exists())
+
     def test_second_start_and_quit(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(app, "open_window", return_value=None) as window:
             arguments = ["--data", folder + "/data", "--port", "47993"]

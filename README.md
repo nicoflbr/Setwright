@@ -59,7 +59,10 @@ What you will rarely find in one program:
 - **Pain journal (optional).** A quick 0 to 10 after training and again a day later, with a warning when it gets too high.
 - **Story images.** A clean 1080 × 1920 picture of your workout or your all-time stats, saved, copied or sent to your phone by QR code. A connected phone gets it with one tap after the workout. Pain and notes are never on it.
 - **Coach (optional).** Claude reviews your plan and results and suggests changes. You approve each one.
-- **Nothing gets lost.** A running workout survives closing the window, and results are kept until they are safely on disk.
+- **Nothing gets lost.** A running workout survives closing the window, and results are kept until they are safely on disk. Deleted a workout or a plan by mistake? Click **Undo**.
+- **Forgives mistakes.** `12 reps`, `3x12` and `1:30` are understood, unclear entries are pointed out instead of dropped, and a workout you forgot to finish does not count the whole night.
+- **Add a past workout.** Trained without the PC? Enter it later in the history.
+- **Up to date if you like.** Check for a new version with one click, or let Setwright update itself when you close it. Off by default.
 
 <p align="center"><img src="docs/images/phone.png" alt="Setwright on the phone: current exercise, rest timer and the whole plan" width="760"></p>
 
@@ -77,16 +80,16 @@ What you will rarely find in one program:
 
 1. **Download** `setwright-<version>-setup.exe` from the [latest release](https://github.com/nicoflbr/Setwright/releases/latest) and run it. No admin rights needed.<br>
    Windows may show *Windows protected your PC* because the installer is not code-signed: click **More info**, then **Run anyway**.
-2. **Pick a plan.** Three starter plans are included. Change them under **Plans** or create your own.
+2. **Pick a plan.** A short introduction helps with the first steps. Three starter plans are included. Change them under **Plans** or create your own.
 3. **Press Space** to start, and again after every set. <kbd>?</kbd> shows all keys.
 
 **With your phone:** click **Phone** at the top, then **Connect a phone**, and scan the code. PC and phone have to be in the same Wi-Fi, and Windows may ask once: allow private networks. Add the page to your home screen to find it again.
 
 **Requirements:** Windows 10 or 11 (64 bit) with Microsoft Edge or Google Chrome for the app window. Excel is not needed.
 
-**Update:** run the setup of the new version, plans and log stay. **Uninstall:** Windows Settings, *Apps*, *Setwright*. It removes the program completely and asks whether to keep your plans and log.
+**Update:** click **Check for updates** in the settings, or switch on **Automatic updates** there: new versions are then loaded in the background and installed when you close Setwright, never during a workout. You can also run the setup of the new version yourself. Plans and log stay in any case. **Uninstall:** Windows Settings, *Apps*, *Setwright*. It removes the program completely and asks whether to keep your plans and log.
 
-Every release also has a portable zip: unpack it and start `Setwright.exe`.
+Every release also has a portable zip: unpack it and start `Setwright.exe`. It can tell you about new versions, but you replace it yourself.
 
 ## How it works
 
@@ -99,6 +102,7 @@ flowchart LR
     C --> E["Story image"]
     E -.->|QR code, your Wi-Fi only| F["Phone"]
     B -.->|only when you ask| G["Claude Code<br>plan review"]
+    B -.->|"updates, off by default"| I["GitHub releases"]
 ```
 
 Setwright is a small Python program without third-party libraries. The interface is plain HTML and JavaScript in a window of its own. All files are open formats in `Documents\Setwright` or a folder of your choice, see [Your data](docs/data.md).
@@ -125,11 +129,15 @@ Setwright is a small Python program without third-party libraries. The interface
 
 **The phone cannot open the QR code link.** PC and phone have to be in the same Wi-Fi, and Windows must allow Setwright in private networks. Guest networks often block connections between devices.
 
+**Does it update itself?** Only if you switch that on in the settings. Every download comes from this project's GitHub releases and is checked against the SHA-256 published there before it runs.
+
+**I opened Setwright twice.** The window you opened last goes on, also with a running workout. The other one steps back, so they cannot overwrite each other.
+
 **Is this medical advice?** No. The pain warning is only a reminder. If pain stays, see a doctor.
 
 ## Privacy
 
-No account, no telemetry, no cloud. Three functions share something, and only after you switch them on or start them: the phone connection and sending an image to your phone, both in your own Wi-Fi, and the coach, which sends plan, results and journal notes to Anthropic through your own Claude Code. Details in [PRIVACY.md](PRIVACY.md).
+No account, no telemetry, no cloud. Four functions use a network, and only after you switch them on or start them: the phone connection and sending an image to your phone, both in your own Wi-Fi, the update check, which asks GitHub for the latest version, and the coach, which sends plan, results and journal notes to Anthropic through your own Claude Code. Details in [PRIVACY.md](PRIVACY.md).
 
 ## Documentation
 

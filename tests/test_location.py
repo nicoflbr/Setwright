@@ -90,6 +90,10 @@ class LocationTest(unittest.TestCase):
         for bad in ("Training", str(self.old / "inside"), str(self.old / "Plans.xlsx")):
             with self.assertRaises(location.LocationError):
                 api.move_data(bad)
+        missing = next(d for d in "QWVUBA" if not Path(d + ":\\").exists())
+        with self.assertRaises(location.LocationError) as caught:
+            api.move_data(missing + ":\\Training")
+        self.assertIn("The drive %s:\\ was not found" % missing, str(caught.exception))
         self.assertEqual(api.move_data(str(self.old))["copied"], 0)
         with self.assertRaises(location.LocationError):
             server.Api(self.old, fixed=True).move_data(str(self.new))
