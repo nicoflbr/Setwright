@@ -4,6 +4,8 @@ All notable changes to Setwright. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-29
+
 ### Added
 - The start page and the phone show about how long a plan takes. It adds up the planned times of the blocks, and estimates blocks without one from sets, reps and rests.
 
