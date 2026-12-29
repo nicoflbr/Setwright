@@ -31,7 +31,7 @@ class CompareTest(unittest.TestCase):
     def test_first_workout_with_today(self):
         result, rows = self.rows(None, "2026-03-05")
         self.assertEqual((result["then"]["date"], result["now"]["date"], result["days"]), ("2026-01-01", "2026-03-01", 59))
-        self.assertEqual((rows["Push-Up"]["then"]["best"], rows["Push-Up"]["now"]["best"], rows["Push-Up"]["change"]["percent"]), (10, 20, 100))
+        self.assertEqual((rows["Push-Up"]["then"]["sets"], rows["Push-Up"]["now"]["sets"], rows["Push-Up"]["change"]["percent"]), ([10, 8], [20, 9], 61))
         # The heaviest weight counts, not the light sets after it
         self.assertEqual((rows["Curl"]["now"]["weight"], rows["Curl"]["change"]["weight"], rows["Curl"]["change"]["trend"]), (14, 4, "up"))
         self.assertIsNone(rows["Curl"]["change"]["percent"])
@@ -47,10 +47,17 @@ class CompareTest(unittest.TestCase):
     def test_any_day_means_the_last_training_up_to_it(self):
         result, rows = self.rows("2026-02-20", "2026-03-01")
         self.assertEqual((result["then"]["date"], result["then"]["plans"]), ("2026-02-01", ["B"]))
-        self.assertEqual((rows["Push-Up"]["then"]["best"], rows["Curl"]["then"]["date"]), (14, "2026-01-01"))
+        self.assertEqual((rows["Push-Up"]["then"]["sets"], rows["Curl"]["then"]["date"]), ([14], "2026-01-01"))
         self.assertEqual(self.rows("2026-03-01", "2026-02-20")[0]["then"], result["then"])  # the order does not matter
         self.assertEqual(self.rows("2019-01-01", "2026-03-01")[0]["then"]["date"], "2026-01-01")
         self.assertNotIn("Straddle Planche", self.rows("2026-01-01", "2026-02-10")[1])  # nothing from after the second day
+
+    def test_all_sets_count(self):
+        for then, now, trend, percent in (([9, 7, 7], [8, 8, 8], "up", 4), ([8, 8, 8], [9, 7, 7], "down", -4), ([10, 8, 6], [10, 8], "same", 0),
+                                          ([12], [13, 13], "up", 8), ([12, 10], [11], "down", -8), ([9, 8], [8, 9], "same", 0)):
+            found = [entry("2026-01-01", "Squat", then, 15), entry("2026-03-01", "Squat", now, 15)]
+            change = self.rows(None, "2026-03-01", found)[1]["Squat"]["change"]
+            self.assertEqual((change["trend"], change["percent"]), (trend, percent), (then, now))
 
     def test_more_weight_for_fewer_reps_is_neither_better_nor_worse(self):
         found = [entry("2026-01-01", "Row", [12], 10), entry("2026-03-01", "Row", [6], 20)]

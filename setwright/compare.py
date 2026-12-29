@@ -12,17 +12,21 @@ CURRENT = 30  # days without training after which an exercise no longer counts a
 
 
 def _state(day, entries):
-    """The best set at the heaviest weight of that day."""
+    """All sets at the heaviest weight of that day."""
     heaviest = max(e["weight"] or 0 for e in entries)
-    best = max(v for e in entries if (e["weight"] or 0) == heaviest for v in e["sets"])
-    return {"date": day.isoformat(), "weight": heaviest or None, "best": best}
+    return {"date": day.isoformat(), "weight": heaviest or None, "sets": [v for e in entries if (e["weight"] or 0) == heaviest for v in e["sets"]]}
 
 
 def _change(then, now):
-    """up and down only if weight and result agree. More weight for fewer reps is neither."""
-    weight, best = (now["weight"] or 0) - (then["weight"] or 0), now["best"] - then["best"]
+    """Counts all sets: 8/8/8 is more than 9/7/7. With a different number of sets, only as many as both have, from the
+    first one on, so a shorter plan is no step back. up and down only if weight and result agree: more weight for fewer
+    reps is neither.
+    """
+    both = min(len(then["sets"]), len(now["sets"]))
+    before = sum(then["sets"][:both])
+    weight, best = (now["weight"] or 0) - (then["weight"] or 0), sum(now["sets"][:both]) - before
     trend = "same" if not weight and not best else "up" if weight >= 0 and best >= 0 else "down" if weight <= 0 and best <= 0 else "mixed"
-    return {"trend": trend, "weight": round(weight, 2), "percent": round(best / then["best"] * 100) if not weight and then["best"] else None}
+    return {"trend": trend, "weight": round(weight, 2), "percent": round(best / before * 100) if not weight and before else None}
 
 
 def _sums(entries, workouts):

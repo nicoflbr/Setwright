@@ -4,6 +4,12 @@ All notable changes to Setwright. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-29
+
+### Fixed
+- **Compare** counts all sets instead of only the best one: 8/8/8 after 9/7/7 is progress, not a step back. If one day has more sets, only the first ones that both have are compared. The table shows every set.
+- The comparison no longer has a scroll bar without a reason.
+
 ## [1.5.0] - 2026-12-29
 
 ### Added

@@ -168,7 +168,7 @@ button.blockhead:hover { color: var(--text); }
 .scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th { text-align: left; font-weight: 400; color: var(--dim); font-size: .84rem; padding: 8px 10px; white-space: nowrap; } td { padding: 9px 10px; border-top: 1px solid var(--line); vertical-align: baseline; } tr:first-child > td { border-top: 0; } th.right { text-align: right; }
-.card table { width: calc(100% + 20px); margin: 4px -10px 0; }
+.card table { width: calc(100% + 20px); margin: 4px -10px 0; } .card .scroll { margin: 0 -10px; } .card .scroll table { width: 100%; margin: 4px 0 0; }
 tr.click { cursor: pointer; } tr.click:hover td, tr.click:focus-visible td { background: var(--card2); } tr.click td:first-child { border-radius: 10px 0 0 10px; } tr.click td:last-child { border-radius: 0 10px 10px 0; }
 span.up { color: var(--good); } .down { color: var(--warn); }
 .chain { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 20px; align-items: stretch; } .chain:last-child { margin-bottom: 0; }
