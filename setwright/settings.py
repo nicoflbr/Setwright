@@ -56,8 +56,8 @@ class Settings:
             raise ValueError("The plan file has to be the full path of an existing .xlsx file.")
         if merged["image_folder"].strip() and not _path(merged["image_folder"], self.folder).is_absolute():
             raise ValueError("The image folder has to be a full path.")
-        self.values = merged
         write_atomic(self.file, json.dumps(merged, indent=2, ensure_ascii=False).encode("utf-8"))
+        self.values = merged
 
     def __getitem__(self, key):
         return self.values[key]

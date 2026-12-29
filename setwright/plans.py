@@ -233,8 +233,11 @@ def _cell(field, value, kind):
 def _backup(path, folder):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    target = folder / ("%s %s%s" % (path.stem, dt.datetime.now().strftime("%Y-%m-%d %H%M%S"), path.suffix))
-    shutil.copy2(path, target)
+    name, n = "%s %s" % (path.stem, dt.datetime.now().strftime("%Y-%m-%d %H%M%S")), 2
+    target = folder / (name + path.suffix)
+    while target.exists():  # two changes within a second
+        target, n = folder / ("%s (%d)%s" % (name, n, path.suffix)), n + 1
+    shutil.copyfile(path, target)  # with the time of now, the oldest backups are removed first
     for old in sorted(folder.glob("*" + path.suffix), key=lambda p: p.stat().st_mtime)[:-KEEP_BACKUPS]:
         old.unlink(missing_ok=True)
     return target
@@ -265,6 +268,10 @@ def _write_sheet(book, sheet, items, fresh=False):
             taken.append(max(taken) + 1)
             columns[field] = xlsx.column_letters(taken[-1])
             titles[columns[field]] = TITLES[language][field]
+    if "type" not in columns and any(i["type"] != "exercise" for i in items):  # without it every row would be an exercise
+        taken.append(max(taken) + 1)
+        columns["type"] = xlsx.column_letters(taken[-1])
+        titles[columns["type"]] = TITLES[language]["type"]
     result = [xlsx.Row(n, dict(titles) if n == header else {}) for n in range(1, header + 1)] if header else [xlsx.Row(None, titles)]
     like = {}
     for item in before:

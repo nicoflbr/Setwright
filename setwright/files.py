@@ -34,8 +34,11 @@ def write_atomic(path, data):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
-    temporary.write_bytes(data)
     try:
+        with open(temporary, "wb") as file:
+            file.write(data)
+            file.flush()
+            os.fsync(file.fileno())  # otherwise a power cut can leave an empty file under the final name
         os.replace(temporary, path)
     except OSError:
         temporary.unlink(missing_ok=True)

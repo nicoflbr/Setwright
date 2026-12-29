@@ -13,7 +13,8 @@ import re
 import threading
 from pathlib import Path
 
-from setwright.files import read_shared, write_atomic
+from setwright.files import is_locked, read_shared, write_atomic
+from setwright.text import clean_sets
 
 WORKOUTS = ["Date", "Start", "Plan", "Block", "Target", "Duration", "Seconds"]
 SETS = ["Date", "Start", "Plan", "Block", "Exercise", "Weight", "Target", "Sets", "Unit", "PerSide"]
@@ -78,12 +79,25 @@ class Table:
         if not rows:
             return []
         index = {name.strip().lower(): i for i, name in enumerate(rows[0])}
+        if any(name.lower() not in index for name in (self.columns[0], "Plan")):
+            # Reading it as empty would overwrite it with the next workout.
+            raise StoreError("%s is damaged or its first row was changed. Please repair it or restore an older version." % path.name)
         places = [index.get(c.lower()) for c in self.columns]
         return [{c: (row[i].strip() if i is not None and i < len(row) else "") for c, i in zip(self.columns, places)}
                 for row in rows[1:] if any(cell.strip() for cell in row)]
 
     def read(self):
         return self._parse(self.path) + self._parse(self.waiting)
+
+    def read_if_possible(self):
+        """For saving a workout: that has to work even if the file itself is unreadable, new rows then wait."""
+        try:
+            return self.read()
+        except StoreError:
+            try:
+                return self._parse(self.waiting)
+            except StoreError:
+                return []
 
     def _save(self, path, rows):
         out = io.StringIO(newline="")
@@ -95,7 +109,18 @@ class Table:
         except PermissionError:
             raise StoreError("%s is open in another program. Please close it and try again." % path.name)
 
+    def _waiting_locked(self):
+        return self.waiting.exists() and is_locked(self.waiting)
+
+    def check(self):
+        """Raises an error if the table cannot be changed right now."""
+        self.read()
+        if self._waiting_locked() or self.path.exists() and is_locked(self.path):
+            raise StoreError("%s is open in another program. Please close it and try again." % self.path.name)
+
     def write(self, rows):
+        if self._waiting_locked():  # its rows would be merged, but stay there and count twice
+            raise StoreError("%s is open in another program. Please close it and try again." % self.waiting.name)
         self._save(self.path, rows)
         self.waiting.unlink(missing_ok=True)
 
@@ -103,7 +128,10 @@ class Table:
         if not rows:
             return
         try:
-            self.write(self.read() + rows)
+            if self._waiting_locked():
+                self._save(self.path, self._parse(self.path) + rows)
+            else:
+                self.write(self.read() + rows)
         except StoreError:
             self._save(self.waiting, self._parse(self.waiting) + rows)
 
@@ -117,6 +145,7 @@ class Store:
         self.changes = Table(self.folder / "plan-changes.csv", CHANGES)
         self.backups = self.folder / "Backups"
         self.lock = threading.RLock()
+        self._added = {}  # {key of a workout: its exact start}, for the workouts saved since the program started
 
     # ---------- workouts ----------
 
@@ -129,27 +158,38 @@ class Store:
         """Saves a finished workout: {plan, start_ms, total, blocks, sets, pain, where, notes}."""
         start = dt.datetime.fromtimestamp(float(data["start_ms"]) / 1000)
         plan = str(data["plan"])
-        base = {"Date": start.strftime("%Y-%m-%d"), "Start": start.strftime("%H:%M"), "Plan": plan}
         total = int(round(float(data["total"])))
+        with self.lock:
+            totals = {self._key(r) for r in self.workouts.read_if_possible() if r["Block"] == TOTAL}
+            while True:
+                base = {"Date": start.strftime("%Y-%m-%d"), "Start": start.strftime("%H:%M"), "Plan": plan}
+                key = tuple(base.values())
+                if key not in totals:
+                    return self._add_workout(base, key, total, data)
+                if self._added.get(key, data["start_ms"]) == data["start_ms"]:  # sent twice after a lost answer
+                    return dict(base, sets=len(data.get("sets") or []), repeated=True)
+                start += dt.timedelta(minutes=1)  # another workout, started in the same minute
+
+    def _add_workout(self, base, key, total, data):
         blocks = [dict(base, Block=str(b["name"]) + (" (block)" if b["name"] == TOTAL else ""), Target=str(b.get("target") or ""),
                        Duration=clock(b["seconds"]), Seconds=int(round(float(b["seconds"])))) for b in data.get("blocks") or []]
         blocks.append(dict(base, Block=TOTAL, Target="", Duration=clock(total), Seconds=total))
         sets = [self._set_row(base, s) for s in data.get("sets") or [] if re.search(r"\d", str(s.get("sets") or ""))]
-        with self.lock:
-            key = tuple(base.values())
-            if any(self._key(r) == key and r["Block"] == TOTAL for r in self.workouts.read()):
-                return dict(base, sets=len(sets), repeated=True)  # sent twice after a lost answer
-            # The total row comes last, so a workout is only complete once everything else is on disk.
-            self.sets.add(sets)
-            self.journal.add([dict(base, PainAfter=pain_value(data.get("pain")), Pain24h="",
-                                   Where=str(data.get("where") or "").strip(), Notes=str(data.get("notes") or "").strip())])
-            self.workouts.add(blocks)
+        journal = [dict(base, PainAfter=pain_value(data.get("pain")), Pain24h="",
+                        Where=str(data.get("where") or "").strip(), Notes=str(data.get("notes") or "").strip())]
+        # The total row comes last, so a workout is only complete once everything else is on disk. What an earlier,
+        # interrupted attempt has already stored is not added again.
+        for table, rows in ((self.sets, sets), (self.journal, journal)):
+            if not any(self._key(r) == key for r in table.read_if_possible()):
+                table.add(rows)
+        self.workouts.add(blocks)
+        self._added[key] = data["start_ms"]
         return dict(base, sets=len(sets), repeated=False)
 
     @staticmethod
     def _set_row(base, s):
         return dict(base, Block=str(s.get("block") or ""), Exercise=str(s["name"]), Weight=str(s.get("weight") or ""),
-                    Target=str(s.get("target") or ""), Sets=re.sub(r"\s+", "", str(s["sets"])).replace(",", "."),
+                    Target=str(s.get("target") or ""), Sets=clean_sets(s["sets"]),
                     Unit="sec" if s.get("unit") == "sec" else "reps", PerSide="1" if s.get("per_side") else "")
 
     def list_workouts(self):
@@ -187,7 +227,7 @@ class Store:
                 raise StoreError("The log was changed in the meantime. Please open the workout again.")
             for row in rows:
                 if self._key(row) == key:
-                    row["Sets"] = re.sub(r"\s+", "", str(sets[i])).replace(",", ".")
+                    row["Sets"] = clean_sets(sets[i])
                     i += 1
                     if not re.search(r"\d", row["Sets"]):
                         continue
@@ -207,7 +247,8 @@ class Store:
         key = (date, start, plan)
         with self.lock:
             self._backup()
-            for table in (self.workouts, self.journal, self.sets):
+            # The workout itself goes last: if a file is in use, it is still listed and can be deleted again.
+            for table in (self.sets, self.journal, self.workouts):
                 rows = table.read()
                 kept = [r for r in rows if self._key(r) != key]
                 if len(kept) != len(rows):
@@ -217,8 +258,9 @@ class Store:
         folder = self.backups / ("log " + dt.datetime.now().strftime("%Y-%m-%d %H%M%S"))
         folder.mkdir(parents=True, exist_ok=True)
         for table in (self.workouts, self.sets, self.journal):
-            if table.path.exists():
-                (folder / table.path.name).write_bytes(read_shared(table.path))
+            for path in (table.path, table.waiting):
+                if path.exists():
+                    (folder / path.name).write_bytes(read_shared(path))
 
     # ---------- journal ----------
 
@@ -253,6 +295,12 @@ class Store:
         now = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         with self.lock:
             self.changes.add([dict(zip(CHANGES, (now, plan, name, field, str(old), str(new), reason))) for name, field, old, new in changes])
+
+    def check_rename(self):
+        """Raises an error if a file is in use: plan and log would no longer fit together."""
+        with self.lock:
+            for table in (self.sets, self.workouts, self.journal, self.changes):
+                table.check()
 
     def rename_plan(self, old, new):
         """Plans are matched by name: after a rename the recent workouts have to follow."""

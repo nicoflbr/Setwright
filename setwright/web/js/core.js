@@ -64,7 +64,9 @@ export const isNumber = s => /^\s*\d+([.,]\d+)?\s*$/.test(s ?? "");
 export const toNumber = s => isNumber(s) ? parseFloat(String(s).replace(",", ".")) : null;
 export const load = w => isNumber(w) ? `${String(w).trim().replace(",", ".")} ${app.state.settings.weight_unit}` : w || "";
 export const unit = u => u === "sec" ? " sec" : " reps";
-export const parseSets = s => String(s).split("/").map(toNumber).filter(v => v > 0);
+/** "10, 8, 5" and "10 8 5" mean "10/8/5", too. The same rules as clean_sets in text.py. */
+export const cleanSets = s => String(s ?? "").trim().split(/\s*[/;]\s*|,\s+|(?<=\d)\s+(?=\d)/).flatMap(p => p.split(",").length > 2 ? p.split(",") : [p.replace(",", ".")]).map(p => p.replace(/\s+/g, "")).join("/").replace(/^\/+|\/+$/g, "");
+export const parseSets = s => cleanSets(s).split("/").map(toNumber).filter(v => v > 0);
 export const planned = s => s.sets > 1 ? `${s.sets} × ${s.target}` : s.target;
 export const baseName = n => String(n || "").replace(/^[\s↳]+/, "").replace(/\s*\((?:set|satz) \d+\)\s*$/i, "").replace(/,\s*(?:set|satz) \d+\)\s*$/i, ")").trim();
 export const goalText = s => s.goal ? (s.goal.sets > 1 ? s.goal.sets + " × " : "") + num(s.goal.value) + (s.unit === "sec" ? " sec" : "") : "";

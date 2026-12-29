@@ -191,9 +191,11 @@ function tick() {
   setText($("#timer-clock"), text);
   $("#timer-bar").style.width = Math.max(0, Math.min(100, part * 100)) + "%";
 }
+const hintBox = $("#hint");
 let hintTimer = 0;
 function hint(text) {
-  const el = $("#hint");
+  const el = hintBox;
+  (sheet.open ? sheet : document.body).append(el);  // an open sheet covers everything outside of it
   el.textContent = text;
   el.hidden = false;
   clearTimeout(hintTimer);
@@ -244,9 +246,9 @@ const actions = {
       <div class="row"><button data-do="close">Cancel</button><button class="primary" data-do="weight-save">Save</button></div>`);
     $("#weight").select();
   },
-  "weight-save"() { send({do: "weight", at: state.at, value: $("#weight").value}); sheet.close(); },
+  "weight-save": el => sendAndClose(el, {do: "weight", at: state.at, value: $("#weight").value}),
   note() { openSheet(`<h2>Note</h2><textarea class="field" id="note" rows="3" maxlength="1500" placeholder="For example: left shoulder pulled" aria-label="Note"></textarea><div class="row"><button data-do="close">Cancel</button><button class="primary" data-do="note-save">Save</button></div>`); $("#note").focus(); },
-  "note-save"() { const text = $("#note").value.trim(); if (text) send({do: "note", value: text}); sheet.close(); },
+  "note-save"(el) { const text = $("#note").value.trim(); return text ? sendAndClose(el, {do: "note", value: text}) : sheet.close(); },
   finish() {
     const sets = state.steps.filter(s => s.result), n = sets.length;
     openSheet(`<h2>Finish workout?</h2><p class="dim">${n} ${n === 1 ? "exercise" : "exercises"} logged. You can correct results later on your PC.</p>
@@ -255,12 +257,13 @@ const actions = {
       <div class="row"><button data-do="close">Keep training</button><button class="primary" data-do="save">Save workout</button></div>`);
   },
   pain(el) { const was = el.classList.contains("on"); sheet.querySelectorAll(".scale button").forEach(b => b.classList.remove("on")); el.classList.toggle("on", !was); },
-  async save(el) {
-    el.disabled = true;
-    const ok = await send({do: "finish", id: state.id, pain: $(".scale .on", sheet)?.dataset.n || "", where: $("#hurts")?.value || "", notes: $("#notes").value});
-    if (ok) sheet.close(); else el.disabled = false;
-  },
+  save: el => sendAndClose(el, {do: "finish", id: state.id, pain: $(".scale .on", sheet)?.dataset.n || "", where: $("#hurts")?.value || "", notes: $("#notes").value}),
 };
+/** What was typed stays on the screen until the PC has it. */
+async function sendAndClose(button, command) {
+  button.disabled = true;
+  if (await send(command)) sheet.close(); else button.disabled = false;
+}
 function change(by) {
   draft = Math.max(0, (entry() ?? state.fallback ?? 0) + by);
   $("#entry").value = draft;
@@ -282,7 +285,7 @@ document.addEventListener("input", e => {
   hit();
 });
 document.addEventListener("focusout", e => { if (e.target.id === "entry") { if (draft !== undefined && draft !== state.entry) send({do: "entry", at: state.at, value: draft}); setTimeout(show, 0); } });
-document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("#entry")) e.target.blur(); else if (e.key === "Enter" && e.target.id === "weight") actions["weight-save"](); });
+document.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("#entry")) e.target.blur(); else if (e.key === "Enter" && e.target.id === "weight") $("[data-do=weight-save]", sheet).click(); });
 
 setInterval(tick, 200);
 follow();

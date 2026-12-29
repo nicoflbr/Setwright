@@ -158,18 +158,22 @@ def goal_streak(step, plan, rows, changed, steps=()):
     target, and after the last change of this exercise.
 
     In supersets every set is a plan row of its own ("Row (Set 1)", "Row (Set 2)"). Such rows count together: a workout
-    reached the goal only if all of them did. steps are all steps of the plan.
+    reached the goal only if all of them did. The same goes for an exercise that is in the plan twice. Its warm-up sets do
+    not count. steps are all steps of the plan.
     """
     if not step.get("goal"):
         return 0
     name = text.exercise_name(step["name"])
-    parts = {s["name"]: s for s in steps if s.get("goal") and s["type"] == "exercise" and text.exercise_name(s["name"]) == name}
-    parts[step["name"]] = step
-    workouts = defaultdict(dict)  # start: {name of the plan row: goal reached}
+    main = step.get("main", True)
+    parts = {(s["name"], planned(s)): s for s in [*steps, step] if s.get("goal") and s["type"] == "exercise"
+             and s.get("main", True) == main and text.exercise_name(s["name"]) == name}
+    names = {row for row, _ in parts}
+    workouts = defaultdict(dict)  # start: {plan row: goal reached}
     for r in rows:
-        part = parts.get(r["Exercise"])
-        if r["Plan"] != plan or not part:
+        if r["Plan"] != plan or r["Exercise"] not in names or text.is_side_block(r["Block"]) == main:
             continue
+        key = (r["Exercise"], r["Target"])
+        part = parts.get(key)  # None: done with another target than the plan has now
         day, sets = parse_date(r["Date"]), text.parse_sets(r["Sets"])
         if not day or not sets:
             continue
@@ -177,11 +181,11 @@ def goal_streak(step, plan, rows, changed, steps=()):
             start = dt.datetime.combine(day, dt.datetime.strptime(r["Start"], "%H:%M").time())
         except ValueError:
             continue
-        since = changed.get((plan, part["name"]))
+        since = changed.get((plan, r["Exercise"]))
         if since is None or start > since:
-            same = text.parse_weight(r["Weight"]) == text.parse_weight(part["weight"]) and r["Target"] == planned(part)
-            reached = same and text.goal_reached(part["goal"], sets)
-            workouts[start][part["name"]] = reached and workouts[start].get(part["name"], True)
+            same = part and text.parse_weight(r["Weight"]) == text.parse_weight(part["weight"])
+            reached = bool(same) and text.goal_reached(part["goal"], sets)
+            workouts[start][key] = reached and workouts[start].get(key, True)
     streak = 0
     for start in sorted(workouts, reverse=True):
         if len(workouts[start]) < len(parts) or not all(workouts[start].values()):

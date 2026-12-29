@@ -37,6 +37,14 @@ def parse_sets(text):
     return [v for v in values if v > 0]
 
 
+def clean_sets(text):
+    """Sets as they are stored, "10/8.5/5". Understands "10, 8, 5", "10 8 5" and decimal commas, too."""
+    parts = []
+    for part in re.split(r"\s*[/;]\s*|,\s+|(?<=\d)\s+(?=\d)", str(text or "").strip()):
+        parts += part.split(",") if part.count(",") > 1 else [part.replace(",", ".")]
+    return "/".join(re.sub(r"\s+", "", p) for p in parts).strip("/")
+
+
 def parse_weight(text):
     """Weight as a number, or None for bodyweight and labels such as "Band". "10 + 5" adds up."""
     s = re.sub(r"\s*(?:kg|lbs?)\b", "", str(text or ""), flags=re.I).strip()

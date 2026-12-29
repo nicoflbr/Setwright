@@ -80,7 +80,7 @@ class PhoneTest(unittest.TestCase):
         self.link.show("w", {"n": 1})
         threading.Timer(0.3, self.link.show, ("w", {"n": 2})).start()
         started = time.monotonic()
-        self.assertEqual(self.link.look(self.link.key, 1, wait=5)["state"], {"n": 2})
+        self.assertEqual(self.link.look(self.link.key, self.link.version, wait=5)["state"], {"n": 2})
         self.assertTrue(0.2 < time.monotonic() - started < 3)
 
     def test_commands_need_a_window_and_do_not_wait_for_long(self):

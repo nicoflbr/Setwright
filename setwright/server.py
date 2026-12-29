@@ -22,6 +22,13 @@ POLICY = ("default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inlin
           "manifest-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
 
 
+def _lists(value):
+    """{name: [texts]} of a file the user edits by hand. Whatever does not fit is left out."""
+    if not isinstance(value, dict):
+        return {}
+    return {name: [t for t in texts if isinstance(t, str)] for name, texts in value.items() if isinstance(texts, list)}
+
+
 class Api:
     """All functions of the app, independent of HTTP."""
 
@@ -46,7 +53,9 @@ class Api:
         own = self.folder / name
         for path in (own, DATA / name):
             try:
-                return json.loads(read_shared(path).decode("utf-8-sig"))
+                found = json.loads(read_shared(path).decode("utf-8-sig"))
+                if isinstance(found, dict):
+                    return found
             except FileNotFoundError:
                 continue
             except (OSError, ValueError):
@@ -62,7 +71,7 @@ class Api:
             if self._cache.get("stamp") != stamp:
                 rows = self.store.sets.read()
                 config = self._json_file("progressions.json")
-                data = exercises.analyse(exercises.read_entries(rows), config.get("progressions") or {}, config.get("totals") or {})
+                data = exercises.analyse(exercises.read_entries(rows), _lists(config.get("progressions")), _lists(config.get("totals")))
                 self._cache = {"stamp": stamp, "rows": rows, "data": data}
             return self._cache["data"]
 
@@ -84,6 +93,12 @@ class Api:
                   "glossary": self._json_file("glossary.json"), "plans": [], "phone": self.phone.status(), "plan_version": self.plan_version(), "plan_error": None}
         try:
             result["plans"] = self._plans()
+        except StoreError as error:  # training has to work without the log, too
+            result["plan_error"] = str(error)
+            try:
+                result["plans"] = plans.load(self.settings.plan_file)
+            except EXPECTED as other:
+                result["plan_error"] = str(other)
         except EXPECTED as error:
             result["plan_error"] = str(error)
         try:
@@ -143,6 +158,8 @@ class Api:
     def save_plan(self, d):
         name, new_name = d.get("name"), d["new_name"]
         with self.lock:
+            if name and name != " ".join(str(new_name).split()):
+                self.store.check_rename()
             changes = plans.save(self.settings.plan_file, self.store.backups, name, new_name, d["items"], d.get("seen"))
             new_name = " ".join(str(new_name).split())
             if name and name != new_name:

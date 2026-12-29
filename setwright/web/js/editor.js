@@ -72,8 +72,8 @@ export async function leaveEditor() {
   return true;
 }
 async function save() {
-  if (!isDirty()) return;
   const button = $("#save-plan");
+  if (!isDirty() || button.disabled) return;  // disabled: already being saved
   button.disabled = true;
   try {
     const wasNew = isNew, answer = await api("plan/save", {name: isNew ? null : name, new_name: title, items, seen});

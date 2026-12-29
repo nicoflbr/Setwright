@@ -8,6 +8,7 @@ that is part of the QR code.
 import ctypes
 import hmac
 import json
+import math
 import re
 import secrets
 import threading
@@ -41,6 +42,8 @@ def clean_command(data):
     for key, value in data.items():
         if not (value is None or isinstance(value, (bool, int, float)) or isinstance(value, str) and len(value) <= 2000):
             raise ValueError("Unexpected value for %s." % str(key)[:20])
+        if isinstance(value, float) and not math.isfinite(value):  # not valid JSON, the window could not read it
+            raise ValueError("Unexpected value for %s." % str(key)[:20])
     return data
 
 
@@ -57,7 +60,8 @@ class PhoneLink:
         self.file, self.port, self.address = Path(folder) / "phone.json", port, address
         self.news = threading.Condition()
         self.server, self.error, self.watching = None, None, False
-        self.version, self.state, self.received = 0, None, 0
+        # Counts on from the clock: after a restart a phone must not take an old number for the current state.
+        self.version, self.state, self.received = int(time.time()), None, 0
         self.commands, self.client = [], None
         self.window_seen = self.phone_seen = float("-inf")
         self.waiting = 0

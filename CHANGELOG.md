@@ -4,6 +4,17 @@ All notable changes to Setwright. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Fixed
+- Sets typed as `12 10 8` or `12, 10, 8` are understood as three sets. Before, `12 10 8` was stored as one set of 12108.
+- A workout started within the same minute as another one of the same plan is no longer dropped.
+- Saving a workout again after an error does not log its sets twice, and a second unsaved workout cannot get lost while the first is sent.
+- A damaged log file, or one whose first row was changed, is reported instead of being overwritten. Training still works, new rows wait next to it. Files are written to disk completely before they replace the old ones.
+- "Ready for the next step" also works for exercises that are in the warm-up as well, or in the plan twice with different targets.
+- Blocks, rests and infos added to a sheet without a type column stay what they are.
+- Two plan changes within a second keep two backups. Deleting a workout backs up waiting rows, too, and can be repeated if a file was in use. Renaming a plan is refused while a log file is open elsewhere, because its history would stay behind.
+- Phone: a note, a weight or the finish dialog stays open with its text if the PC cannot be reached, and the message about it is visible.
+- An unexpected structure in `progressions.json` or `glossary.json` no longer keeps the app from starting.
+
 ## [1.3.0] - 2026-12-29
 
 ### Added

@@ -1,5 +1,5 @@
 // The Train view: choosing a plan, running a workout step by step, finishing and saving it.
-import {$, $$, actions, ago, api, app, baseName, clock, closeDialog, day, esc, fail, goalReached, goalText, html, isNumber, isoDay, DAYS, load, loadState,
+import {$, $$, actions, ago, api, app, baseName, cleanSets, clock, closeDialog, day, esc, fail, goalReached, goalText, html, isNumber, isoDay, DAYS, load, loadState,
   memory, minutes, num, openDialog, parseSets, picked, planned, plural, scale, setText, toast, toNumber, unit, ask} from "./core.js";
 import {addRest, isHolding, isResting, resetRest, restCard, restText, startRest, stopHold, tickHold, tickRest, timerState, toggleHold, useDefaultRest, wakeAudio} from "./timers.js";
 import {icon} from "./icons.js";
@@ -306,7 +306,7 @@ async function finish(results, feedback) {
   closeBlock();
   const sets = results.filter(x => /\d/.test(x.text)).map(({i, text}) => {
     const s = S.steps[i];
-    return {step: s, same: sameWeight(s, i), values: parseSets(text), block: S.blocks[s.block].name, name: s.name, weight: weightOf(s, i), target: planned(s), sets: text, unit: s.unit, per_side: s.per_side};
+    return {step: s, same: sameWeight(s, i), values: parseSets(text), block: S.blocks[s.block].name, name: s.name, weight: weightOf(s, i), target: planned(s), sets: cleanSets(text), unit: s.unit, per_side: s.per_side};
   });
   const done = {plan: S.plan, start_ms: S.start, total: Math.round(activeMs() / 1000), blocks: S.blocks.filter(b => b.seconds >= 1).map(b => ({name: b.name, target: b.target, seconds: Math.round(b.seconds)})),
     sets: sets.map(({step: _, same, values, ...rest}) => rest), ...feedback};
@@ -349,15 +349,19 @@ export async function sendUnsaved() {
   if (!waiting.length) return null;
   try {
     while (waiting.length) {
-      await api("workout", waiting[0]);
-      waiting.shift();
-      memory("unsaved", waiting.length ? waiting : null);
+      const {start_ms: id} = waiting[0];
+      await api("workout", waiting.shift());
+      // Read again: another workout may have been finished in the meantime.
+      const rest = (memory("unsaved") || []).filter(w => w.start_ms !== id);
+      memory("unsaved", rest.length ? rest : null);
     }
+  } catch (e) { return e.message; }
+  try {  // the workouts are safe, whatever happens here
     await loadState();
     renderTrain();
     loadTrainExtras().catch(fail);
-    return null;
-  } catch (e) { return e.message; }
+  } catch (e) { fail(e); }
+  return null;
 }
 /** After the plan file was reloaded, a running workout gets the new comparison values. Its course stays as it is. */
 export function refreshRunning() {
