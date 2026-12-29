@@ -4,6 +4,15 @@ All notable changes to Setwright. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-29
+
+### Added
+- **Compare two points in time** (Progress, **Compare**): your first workout, any number of days ago or a date, against today or any other day. Shows both training days, what lies between them, the steps of your progressions and every exercise then and now. Exercises you started later are compared with their own first training.
+- The connected phone shows the story image right after a workout: tap **Story image**, then press and hold the image to save or share it. No second QR code needed. Until the next workout it is also in the menu.
+
+### Changed
+- **New look for the story images:** one accent colour, the key numbers in a row, a timeline true to scale, larger exercises on a card and plain bars per year.
+
 ## [1.3.1] - 2026-12-29
 
 ### Fixed

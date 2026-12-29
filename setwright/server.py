@@ -1,4 +1,5 @@
 """The local web server behind the app window. It listens on 127.0.0.1 only."""
+import datetime as dt
 import json
 import mimetypes
 import os
@@ -9,7 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from setwright import __version__, coach, exercises, phone, plans, share, stats
+from setwright import __version__, coach, compare, exercises, phone, plans, share, stats
 from setwright.files import read_shared
 from setwright.settings import Settings
 from setwright.store import Store, StoreError
@@ -71,9 +72,17 @@ class Api:
             if self._cache.get("stamp") != stamp:
                 rows = self.store.sets.read()
                 config = self._json_file("progressions.json")
-                data = exercises.analyse(exercises.read_entries(rows), _lists(config.get("progressions")), _lists(config.get("totals")))
-                self._cache = {"stamp": stamp, "rows": rows, "data": data}
+                entries, progressions = exercises.read_entries(rows), _lists(config.get("progressions"))
+                data = exercises.analyse(entries, progressions, _lists(config.get("totals")))
+                self._cache = {"stamp": stamp, "rows": rows, "entries": entries, "progressions": progressions, "data": data}
             return self._cache["data"]
+
+    def compare(self, start, end):
+        start, end = compare.parse_day(start), compare.parse_day(end) or dt.date.min
+        with self.lock:
+            self.exercises()
+            entries, progressions = self._cache["entries"], self._cache["progressions"]
+        return compare.compare(entries, stats.list_totals(self.store.workouts.read()), progressions, start, end)
 
     def plan_version(self):
         try:
@@ -117,6 +126,8 @@ class Api:
             return stats.time_stats(self.store.workouts.read())
         if path == "/api/exercises":
             return self.exercises()
+        if path == "/api/compare":
+            return self.compare(*(query.get(k, [d])[0] for k, d in (("from", "first"), ("to", "today"))))
         if path == "/api/workouts":
             return self.store.list_workouts()
         if path == "/api/workout":
@@ -144,6 +155,7 @@ class Api:
             "/api/phone": lambda: self.phone.status(),
             "/api/phone/switch": lambda: self.phone.switch(d["on"], d.get("new_key") is True),
             "/api/phone/show": lambda: self.phone.show(d["client"], d["state"]),
+            "/api/phone/image": lambda: self.phone.offer_image(d["png"]),
             "/api/phone/commands": lambda: self.phone_commands(d),
             "/api/quit": self.quit.set,
         }.get(path)

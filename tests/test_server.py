@@ -67,6 +67,15 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn("changed in the meantime", answer["error"])
 
+    def test_compare(self):
+        self.assertEqual(self.request("GET", "/api/compare")[0], 400)  # nothing logged yet
+        for start, sets in ((1.70e12, "8"), (1.71e12, "12")):
+            self.request("POST", "/api/workout", {"plan": "A", "start_ms": start, "total": 900, "blocks": [], "sets": [
+                {"block": "Main", "name": "Dip", "weight": "", "target": "8", "sets": sets, "unit": "reps"}]})
+        status, answer = self.request("GET", "/api/compare?from=first&to=today")
+        self.assertEqual((status, answer["exercises"][0]["change"]["percent"], answer["then"]["seconds"]), (200, 50, 900))
+        self.assertEqual(self.request("GET", "/api/compare?from=x&to=today")[0], 400)
+
     def test_settings(self):
         self.assertEqual(self.request("POST", "/api/settings", {"weight_unit": "lb"})[0], 200)
         self.assertEqual(self.request("GET", "/api/state")[1]["settings"]["weight_unit"], "lb")

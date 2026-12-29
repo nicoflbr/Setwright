@@ -4,10 +4,10 @@ import {$, $$, actions, ago, api, app, baseName, cleanSets, clock, closeDialog, 
 import {addRest, isHolding, isResting, resetRest, restCard, restText, startRest, stopHold, tickHold, tickRest, timerState, toggleHold, useDefaultRest, wakeAudio} from "./timers.js";
 import {icon} from "./icons.js";
 import {coachDialog} from "./coach.js";
-import {storyDialog} from "./story.js";
+import {base64Of, storyDialog, workoutImage} from "./story.js";
 
 let S = memory("session");  // the running workout, survives closing the window
-let chosen = memory("plan"), chosenToday = false, wake = null, saved = null;
+let chosen = memory("plan"), chosenToday = false, wake = null, saved = null, finished = null;
 const openBlocks = new Set();
 export const running = () => S;
 
@@ -324,6 +324,7 @@ async function finish(results, feedback) {
   const error = await sendUnsaved();
   saved = {id: +start, title: error ? "Not saved yet" : "Workout saved", text: `${done.plan}, ${clock(seconds)}, ${plural(count, "set")}`, goals, records: records.map(r => `${r.name} ${num(r.value)}`),
     warning: error ? "The workout is kept and will be saved at the next start of Setwright." : +done.pain >= app.state.settings.pain_limit ? `Pain ${done.pain} of 10. Consider half the volume next time for what hurts.` : ""};
+  finished = {plan: done.plan, date: start, total: seconds, blocks: done.blocks, sets: done.sets, goals, records};
   app.touched();
   openDialog(`<h2>${error ? "Not saved yet" : "Workout saved"}</h2>${error ? `<div class="note stop">${esc(error)} The workout is kept and will be saved at the next start.</div>` : ""}
     <p>${esc(done.plan)}, <b>${clock(seconds)}</b>, ${plural(count, "set")}</p>
@@ -331,7 +332,7 @@ async function finish(results, feedback) {
     ${goals.length ? `<p class="good">Goal reached: ${goals.map(esc).join(", ")}</p>` : ""}${records.length ? `<p>New best: ${records.map(r => `${esc(r.name)} <b>${num(r.value)}</b> <span class="dim">(was ${num(r.before)})</span>`).join(", ")}</p>` : ""}
     <table>${done.blocks.map(b => `<tr><td>${esc(b.name)}</td><td class="right">${clock(b.seconds)}</td></tr>`).join("")}</table>
     <div class="buttons"><button class="primary" data-do="close">Done</button><button id="to-story">Story image</button>${again.length && app.state.coach_ready ? `<button id="to-coach">Ask the coach</button>` : ""}</div>`);
-  $("#to-story").onclick = () => storyDialog("workout", {plan: done.plan, date: start, total: seconds, blocks: done.blocks, sets: done.sets, goals, records});
+  $("#to-story").onclick = () => storyDialog("workout", finished);
   if ($("#to-coach")) $("#to-coach").onclick = () => coachDialog(done.plan, again);
 }
 function end() {
@@ -386,6 +387,15 @@ export function snapshot() {
     steps: S.steps.map((x, i) => ({...brief(x, i), block: S.blocks[x.block].name, result: (S.values[i] || []).filter(v => v != null).map(v => num(v)).join(" / ")})),
     journal: app.state.settings.journal, where: app.state.journal.entries.find(e => e.where)?.where || "", notes_taken: S.notes.join("\n"), ...timerState()};
 }
+/** Draws the story image of the workout that was just finished and hands it to the phone. */
+async function storyForPhone(id) {
+  const mine = saved;
+  if (!mine || mine.id !== id) return;
+  let story;
+  try { story = await api("phone/image", {png: await base64Of((await workoutImage(finished)).canvas)}); } catch (e) { story = {error: e.message || "That did not work."}; }
+  mine.story = {...story, at: Date.now()};  // "at" makes every answer a new one, also the same error twice
+  app.touched();
+}
 /** A tap on the phone. "at" says what the phone was showing: a late or repeated tap must not log the next set as well. */
 export function remote(c) {
   if (c.do === "start") {
@@ -395,6 +405,7 @@ export function remote(c) {
     if (app.view !== "train") toast(`${c.plan} was started on your phone.`);
     return start();
   }
+  if (c.do === "story") return storyForPhone(c.id);
   if (!S) return;
   const here = c.at === position(), value = c.value;
   const result = v => { if (isExercise(step()) && !S.done && (v === null || Number.isFinite(v) && v >= 0 && v < 1e5)) S.entry = v; };

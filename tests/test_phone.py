@@ -1,3 +1,4 @@
+import base64
 import http.client
 import json
 import socket
@@ -8,6 +9,7 @@ import unittest
 from pathlib import Path
 
 from setwright.phone import PhoneLink, clean_command
+from setwright.share import PNG, ShareError
 
 
 def free_port():
@@ -122,6 +124,23 @@ class PhoneTest(unittest.TestCase):
             status = self.link.switch(True)
         self.assertIsNone(status["url"])
         self.assertIn("in use", status["error"])
+
+    def test_story_image_only_under_its_own_address(self):
+        first, second = (base64.b64encode(PNG + x).decode() for x in (b"one", b"two"))
+        with self.assertRaises(ValueError):
+            self.link.offer_image(first)  # switched off
+        self.link.switch(True)
+        old = "/i/%s.png" % self.link.offer_image(first)["token"]
+        self.assertEqual(self.ask("GET", old), (200, PNG + b"one"))
+        self.assertEqual(self.ask("GET", old, host="evil.example")[0], 403)
+        new = "/i/%s.png" % self.link.offer_image(second)["token"]
+        self.assertEqual(self.ask("GET", new), (200, PNG + b"two"))
+        self.assertEqual(self.ask("GET", old)[0], 404)
+        self.assertEqual(self.ask("GET", "/i/%s.png" % ("x" * 24), key=self.link.key)[0], 404)
+        with self.assertRaises(ShareError):
+            self.link.offer_image(base64.b64encode(b"<html>").decode())
+        self.link.switch(True, new_key=True)
+        self.assertEqual(self.ask("GET", new)[0], 404)
 
     def test_video_in_parts(self):
         self.link.switch(True)

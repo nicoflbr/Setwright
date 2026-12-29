@@ -12,7 +12,7 @@ const option = (name, value) => { try { if (value === undefined) return localSto
 const setText = (el, text) => { if (el && el.textContent !== text) el.textContent = text; };
 
 let state = null, version = -1, linked = false, windowOpen = true, draft, chosen = null, seenResult = option("setwright-seen");
-let sound = option("setwright-sound") === "on", awake = option("setwright-awake") !== "off", tones = [], planned = "", pending = false, asking = null;
+let sound = option("setwright-sound") === "on", awake = option("setwright-awake") !== "off", tones = [], planned = "", pending = false, asking = null, drawing = null;
 
 // ---------- connection ----------
 async function call(path, body, signal) {
@@ -55,6 +55,7 @@ function take({version: number, state: next, age_ms: age}) {
   pending = false;
   if (before?.at !== state?.at || before?.entry !== state?.entry) draft = undefined;
   if (!!before?.running !== !!state?.running && $("#sheet").open) $("#sheet").close();
+  showStory();
   planSounds();
 }
 async function send(command) {
@@ -133,7 +134,7 @@ function idle(view) {
   if (result) {
     view.innerHTML = `<h1>${esc(result.title)}</h1><p>${esc(result.text)}</p>${result.warning ? `<div class="notes warn">${esc(result.warning)}</div>` : ""}
       ${result.goals.length ? `<div><p class="good">Goal reached</p><p>${result.goals.map(esc).join(", ")}</p></div>` : ""}${result.records.length ? `<div><p class="good">New best</p><p>${result.records.map(esc).join(", ")}</p></div>` : ""}`;
-    return footer(`<button class="primary" data-do="result-seen">Done</button>`);
+    return footer(`<button data-do="story">${icon("image")}Story image</button><button class="primary" data-do="result-seen">Done</button>`);
   }
   if (!plans.length) { view.innerHTML = `<p>No plan yet. Create one in Setwright on your PC.</p>`; return footer(""); }
   if (!plans.some(p => p.name === chosen)) chosen = plans.some(p => p.name === state.selected) ? state.selected : plans[0].name;
@@ -209,11 +210,32 @@ function openSheet(content) {
   if (!sheet.open) sheet.showModal();
   sheet.scrollTop = 0;
 }
+/** The PC draws the image. The sheet waits for an answer that is newer than the one from before the tap. */
+function showStory(late = false) {
+  const story = state?.saved?.story;
+  if (!drawing || !late && (!story || story.at === drawing.before)) return;
+  clearTimeout(drawing.timer);
+  drawing = null;
+  if (!sheet.open || !$("#story")) return;
+  const problem = text => { const box = $("#story"); if (box) { box.className = "warn"; box.textContent = text; } };
+  if (late || story.error) return problem(story?.error && !late ? story.error : "The PC did not answer. Please try again.");
+  const image = new Image();
+  image.alt = "Story image of this workout";
+  image.onload = () => $("#story")?.replaceChildren(image, Object.assign(document.createElement("p"), {className: "dim", textContent: "Press and hold the image to save or share it."}));
+  image.onerror = () => problem("The image did not load. Please try again.");
+  image.src = `/i/${story.token}.png`;
+}
 sheet.addEventListener("click", e => { if (e.target === sheet) sheet.close(); });
 const actions = {
   start: () => send({do: "start", plan: chosen}),
   choose(el) { chosen = el.dataset.name; show(); },
   "result-seen"() { seenResult = String(state.saved.id); option("setwright-seen", seenResult); show(); },
+  async story() {
+    clearTimeout(drawing?.timer);
+    openSheet(`<div id="story" class="dim" role="status">Drawing …</div><div class="list"><button class="primary" data-do="close">Close</button></div>`);
+    const mine = drawing = {before: state.saved?.story?.at, timer: setTimeout(() => showStory(true), 15000)};
+    if (!await send({do: "story", id: state.saved?.id}) && drawing === mine) { clearTimeout(mine.timer); drawing = null; sheet.close(); }
+  },
   next: () => step("next", state.type === "rest" ? {} : {value: entry() ?? null}),
   skip: () => step("skip"),
   back: () => step("back"),
@@ -224,7 +246,7 @@ const actions = {
   close: () => sheet.close(),
   menu() {
     const on = state?.running;
-    openSheet(`<div class="list">${on ? `<button data-do="overview">${icon("plans")}All exercises</button><button data-do="pause">${icon(state.paused ? "play" : "pause")}${state.paused ? "Resume workout" : "Pause workout"}</button><button data-do="note">${icon("note")}Write a note</button><button data-do="finish">${icon("flag")}Finish workout</button>` : ""}
+    openSheet(`<div class="list">${on ? `<button data-do="overview">${icon("plans")}All exercises</button><button data-do="pause">${icon(state.paused ? "play" : "pause")}${state.paused ? "Resume workout" : "Pause workout"}</button><button data-do="note">${icon("note")}Write a note</button><button data-do="finish">${icon("flag")}Finish workout</button>` : state?.saved ? `<button data-do="story">${icon("image")}Story image of the last workout</button>` : ""}
       <button data-do="sound">${icon(sound ? "sound" : "mute")}Sound on this phone <b>${sound ? "On" : "Off"}</b></button><button data-do="awake">${icon("phone")}Keep screen on <b>${awake ? "On" : "Off"}</b></button><button class="primary" data-do="close">Close</button></div>
       <p class="dim small">Sounds need the ringer on and the screen unlocked. If the screen still turns off, set a longer auto-lock time in the phone's settings.</p>`);
   },

@@ -64,6 +64,8 @@ try {
   await shot("progress");
   await run(`$("[data-tab=exercises]").click(); await wait(400); $(".chain button").click(); await wait(500);`);
   await shot("exercise");
+  await run(`$("[data-tab=compare]").click(); await wait(500);`);
+  await shot("compare");
   await run(`$("[data-view=history]").click(); await wait(500);`);
   await shot("history");
   const images = [];

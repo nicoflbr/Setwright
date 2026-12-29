@@ -3,7 +3,8 @@
 The workout lives in the app window. The window hands over what there is to see, the phone gets it from here, and what is
 tapped on the phone goes back to the window as a command. For that a second web server listens in the local network, but
 only after the user switched it on. It knows a handful of files and commands, and answers nothing without the secret key
-that is part of the QR code.
+that is part of the QR code. A story image the phone asked for gets a random address of its own, because an image on a
+page cannot send the key along.
 """
 import ctypes
 import hmac
@@ -17,12 +18,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from setwright.files import write_atomic
-from setwright.share import ShareError, local_address
+from setwright.share import ShareError, decode_png, local_address
 
 WEB = Path(__file__).parent / "web"
 FILES = {"/phone.css": "text/css; charset=utf-8", "/js/phone-page.js": "text/javascript; charset=utf-8",
          "/js/sound.js": "text/javascript; charset=utf-8", "/js/icons.js": "text/javascript; charset=utf-8", "/icon.png": "image/png", "/awake.mp4": "video/mp4"}
-COMMANDS = {"start", "next", "skip", "back", "entry", "weight", "pause", "hold", "rest-add", "rest-stop", "jump", "note", "finish"}
+COMMANDS = {"start", "next", "skip", "back", "entry", "weight", "pause", "hold", "rest-add", "rest-stop", "jump", "note", "finish", "story"}
 POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; "
           "form-action 'none'; base-uri 'none'; frame-ancestors 'none'")
 WAIT = 15          # seconds a question stays open until there is news
@@ -65,6 +66,7 @@ class PhoneLink:
         self.commands, self.client = [], None
         self.window_seen = self.phone_seen = float("-inf")
         self.waiting = 0
+        self.image = None  # (token, png) of the last story image the phone asked for
         self.on, self.key = False, ""
         try:
             stored = json.loads(self.file.read_text(encoding="utf-8"))
@@ -83,7 +85,7 @@ class PhoneLink:
             if new_key or not self.key:
                 self.key = secrets.token_urlsafe(18)
                 self.phone_seen = float("-inf")
-            self.on = bool(on)
+            self.on, self.image = bool(on), None
             self._store()
             self.commands.clear()
             self.news.notify_all()
@@ -191,7 +193,20 @@ class PhoneLink:
                     return {"commands": fresh, "connected": self.has_phone()}
                 self.news.wait(min(5, until - now))
 
+    def offer_image(self, data):
+        """Keeps one story image for the phone, until the next one or until the connection is switched off."""
+        png, token = decode_png(data), secrets.token_urlsafe(18)
+        with self.news:
+            if not self.on:
+                raise ValueError("The phone connection is switched off.")
+            self.image = token, png
+        return {"token": token}
+
     # ---------- the phone ----------
+
+    def get_image(self, token):
+        with self.news:
+            return self.image[1] if self.on and self.image and hmac.compare_digest(token, self.image[0]) else None
 
     def is_key(self, key):
         return self.on and bool(self.key) and hmac.compare_digest(str(key or "").encode("utf-8"), self.key.encode("utf-8"))
@@ -281,6 +296,10 @@ def _server(place, link):
                 if link.is_key(path[3:]):
                     return self._send(200, "text/html; charset=utf-8", (WEB / "phone.html").read_bytes())
                 return self._send(404, "text/html; charset=utf-8", GONE.encode("utf-8"))
+            image = re.fullmatch(r"/i/([A-Za-z0-9_-]{20,64})\.png", path)
+            png = image and link.get_image(image.group(1))
+            if png:
+                return self._send(200, "image/png", png)
             if path == "/api/state":
                 key, seen = self.headers.get("X-Setwright-Key"), re.fullmatch(r"v=(\d{1,12})", query)
                 answer = link.is_key(key) and link.look(key, int(seen.group(1)) if seen else -1)

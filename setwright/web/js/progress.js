@@ -1,5 +1,5 @@
 // The Progress view: time statistics and exercise history.
-import {$, actions, app, cached, clock, day, esc, hours, load, minutes, month, num, plural, unit, DAYS, MONTHS, parseDay} from "./core.js";
+import {$, actions, ago, app, cached, clock, day, esc, hours, isoDay, load, memory, minutes, month, num, plural, unit, DAYS, MONTHS, parseDay} from "./core.js";
 import {icon} from "./icons.js";
 import {currentLadder} from "./story.js";
 
@@ -18,7 +18,8 @@ export async function renderProgress() {
   if (app.view !== "progress") return;
   if (!stats.total.count) { $("#view").innerHTML = `<div class="empty"><h1>Nothing to show yet</h1><p>Your progress appears here after the first workout.</p></div>`; return; }
   const button = (id, label) => `<button data-do="tab" data-tab="${id}" class="${tab === id ? "on" : ""}" aria-pressed="${tab === id}">${label}</button>`;
-  $("#view").innerHTML = `<div class="stack"><div class="row spread"><h1>Progress</h1><div class="row"><div class="segmented">${button("overview", "Overview")}${button("exercises", "Exercises")}</div><button data-do="story-totals">${icon("image")}Story image</button></div></div>${tab === "overview" ? overview(stats) : exercises(data)}</div>`;
+  $("#view").innerHTML = `<div class="stack"><div class="row spread"><h1>Progress</h1><div class="row"><div class="segmented">${button("overview", "Overview")}${button("exercises", "Exercises")}${button("compare", "Compare")}</div><button data-do="story-totals">${icon("image")}Story image</button></div></div>${tab === "overview" ? overview(stats) : tab === "exercises" ? exercises(data) : compare(stats)}</div>`;
+  if (tab === "compare") await showComparison();
 }
 function overview(s) {
   const t = s.total, tip = x => `${plural(x.count, "workout")}\n${hours(x.seconds)}\nAverage ${minutes(x.average)}`;
@@ -29,6 +30,57 @@ function overview(s) {
       <div class="card"><h2>Per weekday</h2>${bars(s.weekdays.map(d => ({value: d.count, label: DAYS[d.day], tip: `${DAYS[d.day]}\n${tip(d)}`})))}</div></div>
     <div class="halves"><div class="card scroll"><h2>Plans</h2><table><tr><th>Plan</th><th class="right">Workouts</th><th class="right">Average</th><th class="right">Last</th></tr>${s.plans.slice(0, 15).map(p => `<tr><td>${esc(p.name)}</td><td class="right">${p.count}</td><td class="right">${minutes(p.average)}</td><td class="right">${day(p.last)}</td></tr>`).join("")}</table></div>
       <div class="card scroll"><h2>Time per block</h2><table><tr><th>Block</th><th class="right">Planned</th><th class="right">Average</th><th class="right">Last</th></tr>${s.blocks.slice(0, 15).map(b => `<tr><td>${esc(b.block)}<br><span class="dim small">${esc(b.plan)}</span></td><td class="right">${esc(b.target)}</td><td class="right">${clock(b.average)}</td><td class="right">${clock(b.last_seconds)}</td></tr>`).join("")}</table></div></div>`;
+}
+
+// ---------- two points in time ----------
+const POINTS = {first: "First workout", ago: "Days ago", date: "On a date", today: "Today"};
+let points = {from: {kind: "first"}, to: {kind: "today"}, ...memory("compare")}, asked = 0;
+/** The day a side stands for, as the server wants it. */
+function dayOf({kind, days, date}) {
+  if (kind === "first" || kind === "today") return kind;
+  if (kind === "date") return date;
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  return isoDay(d);
+}
+function compare(stats) {
+  const side = (name, title, kinds) => {
+    const p = points[name];
+    return `<div class="card"><h2>${title}</h2><div class="row" style="margin-top:12px"><div class="segmented" role="group" aria-label="${title}">${kinds.map(k => `<button data-do="point" data-side="${name}" data-kind="${k}" class="${p.kind === k ? "on" : ""}" aria-pressed="${p.kind === k}">${POINTS[k]}</button>`).join("")}</div>
+      ${p.kind === "ago" ? `<label><input type="number" data-point="${name}" min="0" max="36500" value="${p.days}" style="width:100px" aria-label="Number of days"> days ago</label>` : p.kind === "date" ? `<input type="date" data-point="${name}" min="${stats.total.first}" max="${isoDay(new Date())}" value="${p.date}" aria-label="Date">` : ""}</div></div>`;
+  };
+  return `<div class="halves">${side("from", "Compare", ["first", "ago", "date"])}${side("to", "With", ["today", "ago", "date"])}</div><div id="comparison" class="stack" aria-live="polite"></div>`;
+}
+async function showComparison() {
+  const mine = ++asked, box = $("#comparison");
+  let content;
+  try { content = comparison(await cached(`compare?from=${dayOf(points.from)}&to=${dayOf(points.to)}`)); } catch (e) { content = `<div class="note stop">${esc(e.message)}</div>`; }
+  if (mine === asked && box.isConnected) box.innerHTML = content;
+}
+const span = days => days < 14 ? plural(days, "day") : days < 70 ? plural(Math.round(days / 7), "week") : days < 730 ? plural(Math.round(days / 30.44), "month") : `${num(days / 365.25)} years`;
+const signed = (v, text) => `${v > 0 ? "+" : "−"}${text}`;
+function changed({change: c, unit: u}) {
+  if (!c) return `<span class="dim">new</span>`;
+  const text = c.weight ? signed(c.weight, load(String(Math.abs(c.weight)))) : c.percent ? signed(c.percent, num(Math.abs(c.percent), 0) + "%") : "same";
+  return c.trend === "up" ? `<span class="up">▲ ${text}</span>` : c.trend === "down" ? `<span class="down">▼ ${text}</span>` : `<span class="dim">${text}</span>`;
+}
+function comparison(c) {
+  if (!c.days) return `<div class="note">Both sides are the same training day. Choose two days that are further apart.</div>`;
+  const facts = d => [d.seconds && ["Time", minutes(d.seconds)], d.sets && ["Sets", num(d.sets, 0)], d.reps && ["Reps", num(d.reps, 0)], d.holds && ["Hold time", amount(d.holds, "sec")]].filter(Boolean);
+  const side = d => `<div class="card"><div class="label">${day(d.date)}, ${ago(d.date) === day(d.date) ? span(Math.round((new Date() - parseDay(d.date)) / 864e5)) + " ago" : ago(d.date)}</div><h2 class="side-title">${esc(d.plans.join(", ") || "Workout")}</h2>
+    <div class="facts">${facts(d).map(([label, value]) => `<div><span>${label}</span><b>${value}</b></div>`).join("")}</div></div>`;
+  const state = (s, u) => `<b>${num(s.best)}${unit(u)}</b>${s.weight ? ` <span class="dim">at ${weight(s.weight)}</span>` : ""}<br><span class="dim small">${day(s.date)}</span>`;
+  const list = rows => `<div class="scroll"><table><tr><th>Exercise</th><th class="right">Then</th><th class="right">Now</th><th class="right">Change</th></tr>${rows.map(r => `<tr class="click" tabindex="0" data-do="compared" data-key="${esc(r.key)}"><td>${esc(r.name)}${r.later && r.then ? `<br><span class="dim small">started later</span>` : ""}</td><td class="right">${r.then ? state(r.then, r.unit) : `<span class="dim">–</span>`}</td><td class="right">${state(r.now, r.unit)}</td><td class="right">${changed(r)}</td></tr>`).join("")}</table></div>`;
+  const current = c.exercises.filter(r => r.current), past = c.exercises.filter(r => !r.current), better = current.filter(r => r.change?.trend === "up").length, b = c.between;
+  return `<div class="halves">${side(c.then)}${side(c.now)}</div>
+    <div class="tiles">${tile("Time between", span(c.days), plural(c.days, "day"))}${tile("Workouts", num(b.workouts, 0), hours(b.seconds))}${tile("Sets", num(b.sets, 0))}${tile("Reps", num(b.reps, 0), "both sides counted")}${b.holds ? tile("Time held", amount(b.holds, "sec")) : ""}</div>
+    ${c.ladders.length ? `<div class="card"><h2>Progressions</h2><p class="dim small">The furthest step trained up to each day.</p><table>${c.ladders.map(l => `<tr><td>${esc(l.name)}</td><td class="right">${l.then ? esc(l.then) : `<span class="dim">not started</span>`}</td><td class="right">${l.up ? `<span class="up">→ ${esc(l.now)}</span>` : `<span class="dim">same step</span>`}</td></tr>`).join("")}</table></div>` : ""}
+    <div class="card"><h2>Exercises</h2><p class="dim small">Best set at the heaviest weight, from the last training up to each day. An exercise that was started later is compared with its own first training.${better ? ` ${better} of ${current.length} improved.` : ""}</p>${current.length ? list(current) : `<p class="dim">No exercise was trained in the 30 days before the second day.</p>`}</div>
+    ${past.length ? `<details class="card"><summary>No longer trained (${past.length})</summary>${list(past)}</details>` : ""}`;
+}
+function setPoint(name, change) {
+  points = {...points, [name]: {...points[name], ...change}};
+  memory("compare", points);
 }
 
 function exercises(d) {
@@ -80,7 +132,19 @@ Object.assign(actions, {
   tab(el) { tab = el.dataset.tab; return renderProgress(); },
   group(el) { group = group === el.dataset.name ? null : el.dataset.name; return renderProgress(); },
   async exercise(el) { chosen = el.dataset.key; series = 0; await renderProgress(); $("#detail").scrollIntoView({block: "center"}); },
+  point(el) {
+    const {side, kind} = el.dataset, p = points[side];
+    setPoint(side, {kind, days: p.days ?? 30, date: p.date || isoDay(new Date())});
+    return renderProgress();
+  },
+  async compared(el) { tab = "exercises"; await actions.exercise(el); },
   "close-exercise"() { chosen = null; return renderProgress(); },
   series(el) { series = +el.dataset.n; return renderProgress(); },
 });
 document.addEventListener("input", async e => { if (e.target.id === "search") { search = e.target.value; const d = await cached("exercises"); $("#exercise-list").innerHTML = table(d); } });
+document.addEventListener("change", e => {
+  const name = e.target.dataset?.point, value = e.target.value;
+  if (!name || !value || !e.target.validity.valid) return;
+  setPoint(name, points[name].kind === "ago" ? {days: Math.round(+value)} : {date: value});
+  showComparison();
+});

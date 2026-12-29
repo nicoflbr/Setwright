@@ -55,8 +55,9 @@ What you will rarely find in one program:
 - **Plan editor, Excel inside.** Build plans in the app with blocks, supersets, rests and notes, or edit the same `.xlsx` file in Excel. Your formatting stays, and every save makes a backup.
 - **Clear progression.** Every exercise has a goal, such as 3 × 12. Reach it twice in a row and Setwright tells you to move on.
 - **Honest statistics.** Trends compare the same weight only. Bests, totals per movement, progression ladders from tuck to full planche, workouts per month and weeks in a row.
+- **Then and now.** Compare your first workout, a date or any number of days ago with today: every exercise, your progressions and all the work in between.
 - **Pain journal (optional).** A quick 0 to 10 after training and again a day later, with a warning when it gets too high.
-- **Story images.** A clean 1080 × 1920 picture of your workout or your all-time stats, saved, copied or sent to your phone by QR code. Pain and notes are never on it.
+- **Story images.** A clean 1080 × 1920 picture of your workout or your all-time stats, saved, copied or sent to your phone by QR code. A connected phone gets it with one tap after the workout. Pain and notes are never on it.
 - **Coach (optional).** Claude reviews your plan and results and suggests changes. You approve each one.
 - **Nothing gets lost.** A running workout survives closing the window, and results are kept until they are safely on disk.
 
@@ -65,6 +66,8 @@ What you will rarely find in one program:
 | Plan editor | Exercise history |
 |---|---|
 | ![Plan editor](docs/images/editor.png) | ![Trend of one exercise](docs/images/exercise.png) |
+
+<p align="center"><img src="docs/images/compare.png" alt="Comparison of the first workout with today" width="760"></p>
 
 <p align="center"><img src="docs/images/story-images.png" alt="Story images: one workout and all-time stats" width="620"></p>
 

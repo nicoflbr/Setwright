@@ -176,6 +176,7 @@ span.up { color: var(--good); } .down { color: var(--warn); }
 .chain .fresh { background: var(--tint); box-shadow: inset 0 0 0 1.5px var(--accent); } .chain div { background: transparent; box-shadow: inset 0 0 0 1px var(--card3); } .chain div b { color: var(--dim); font-weight: 500; }
 .chart svg { width: 100%; height: auto; display: block; }
 .facts { display: flex; flex-wrap: wrap; gap: 16px 40px; margin: 16px 0; } .facts span { display: block; color: var(--dim); font-size: .84rem; } .facts b { font: 600 1.35rem var(--display); } .facts b span { display: inline; font-size: inherit; } .facts b span.up { color: var(--good); } .facts b span.down { color: var(--warn); }
+.side-title { margin-top: 4px; font-size: 1.4rem; } .side-title + .facts { margin-bottom: 0; } summary { cursor: pointer; font: 600 1.12rem var(--display); }
 #tip { position: fixed; left: 0; top: 0; display: none; pointer-events: none; z-index: 20; background: #343943; border-radius: 11px; padding: 8px 12px; font-size: .86rem; white-space: pre-line; max-width: 300px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
 
 /* Settings, dialogs, messages */

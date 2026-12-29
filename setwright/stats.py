@@ -30,6 +30,13 @@ def _streak(days, today):
     return count
 
 
+def list_totals(rows, today=None):
+    """Every workout as {date, plan, seconds}, without future dates and forgotten timers."""
+    today = today or dt.date.today()
+    found = ({"date": parse_date(r["Date"]), "plan": r["Plan"], "seconds": _seconds(r)} for r in rows if r["Block"] == TOTAL)
+    return [w for w in found if w["date"] and w["date"] <= today and 0 < w["seconds"] <= MAX_SECONDS]
+
+
 def time_stats(rows, today=None):
     today = today or dt.date.today()
     workouts, blocks = [], defaultdict(list)
