@@ -30,3 +30,20 @@ Invoke-Hidden $setup $silent
 Invoke-Hidden "$app\unins000.exe" ($silent + '/REMOVEDATA=1')
 Wait-Gone
 Assert ((-not (Test-Path $app)) -and (-not (Test-Path $data)) -and (-not (Test-Path "$env:LOCALAPPDATA\Setwright"))) 'uninstalled with all data'
+
+# The same with a data folder of the user's choice, which also holds a file that is not from Setwright
+$chosen = "$env:TEMP\Setwright chosen"
+New-Item -ItemType Directory "$chosen\Backups" -Force | Out-Null
+foreach ($name in 'settings.json', 'workouts.csv', 'mine.txt') { Set-Content "$chosen\$name" '{}' }
+New-Item 'HKCU:\Software\Setwright' -Force | Out-Null
+Set-ItemProperty 'HKCU:\Software\Setwright' DataFolder $chosen
+Invoke-Hidden $setup $silent
+Invoke-Hidden "$app\unins000.exe" $silent
+Wait-Gone
+Assert ((Test-Path "$chosen\workouts.csv") -and (Test-Path 'HKCU:\Software\Setwright')) 'uninstalled, chosen data folder kept'
+Invoke-Hidden $setup $silent
+Invoke-Hidden "$app\unins000.exe" ($silent + '/REMOVEDATA=1')
+Wait-Gone
+$left = (Get-ChildItem $chosen).Name -join ','
+Assert (($left -eq 'mine.txt') -and (-not (Test-Path 'HKCU:\Software\Setwright'))) 'uninstalled with the chosen data folder, other files kept'
+Remove-Item $chosen -Recurse -Force
