@@ -4,6 +4,8 @@ All notable changes to Setwright. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-29
+
 ### Fixed
 - Sets typed as `12 10 8` or `12, 10, 8` are understood as three sets. Before, `12 10 8` was stored as one set of 12108.
 - A workout started within the same minute as another one of the same plan is no longer dropped.
