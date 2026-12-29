@@ -107,6 +107,28 @@ class LogTest(unittest.TestCase):
         self.assertEqual(exercises.goal_streak(dict(step, weight="10"), "A", rows, {}), 0)
         self.assertEqual(exercises.goal_streak(step, "B", rows, {}), 0)
 
+    def test_goal_streak_needs_all_sets_of_a_superset(self):
+        steps = [{"type": "exercise", "name": "↳ Row (Set %d)" % n, "target": "8 to 12", "sets": 1, "weight": "", "unit": "reps", "goal": None}
+                 for n in (1, 2)]
+        for s in steps:
+            s["goal"] = text.goal_of(s)
+
+        def streaks(changed=None):
+            rows = self.store.sets.read()
+            return [exercises.goal_streak(s, "A", rows, changed or {}, steps) for s in steps]
+
+        def train(day, *values):
+            self.store.add_workout(workout((2026, 5, day, 18, 0), [dict(done(s["name"], v), target="8 to 12") for s, v in zip(steps, values)]))
+
+        train(1, "12", "9")
+        train(2, "12", "12")
+        self.assertEqual(streaks(), [1, 1])
+        train(3, "12", "12")
+        self.assertEqual(streaks(), [2, 2])
+        self.assertEqual(streaks({("A", steps[1]["name"]): dt.datetime(2026, 5, 2, 20)}), [1, 1])
+        train(4, "12")  # the second set was left out
+        self.assertEqual(streaks(), [0, 0])
+
     def test_which_changes_start_a_new_step(self):
         self.store.add_changes("A", [("Row", "notes", "", "Slower"), ("Row", "rest", 60, 90)])
         self.assertEqual(self.store.last_steps(), {})

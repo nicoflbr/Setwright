@@ -82,6 +82,15 @@ def target_value(target):
     return values[0] * _factor(str(target)) if values else None
 
 
+def duration(target):
+    """A planned time such as "~14 min" or "10 to 12 min" in seconds, 0 if there is none. Ranges count as their middle."""
+    target = str(target or "")
+    if not (_MINUTES.search(target) or _SECONDS.search(target)):
+        return 0
+    values = numbers(target)[:2]
+    return sum(values) / len(values) * _factor(target) if values else 0
+
+
 def says_per_side(notes):
     return bool(_PER_SIDE.search(str(notes or "")))
 

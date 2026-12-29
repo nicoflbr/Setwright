@@ -153,14 +153,22 @@ def history_for(data, step):
             "recent": [[p["date"], p["sets"]] for p in series["points"][-5:]]}
 
 
-def goal_streak(step, plan, rows, changed):
+def goal_streak(step, plan, rows, changed, steps=()):
     """How many workouts in a row reached the goal, counted on the current step only: same plan, exercise, weight and
-    target, and after the last change of this exercise."""
+    target, and after the last change of this exercise.
+
+    In supersets every set is a plan row of its own ("Row (Set 1)", "Row (Set 2)"). Such rows count together: a workout
+    reached the goal only if all of them did. steps are all steps of the plan.
+    """
     if not step.get("goal"):
         return 0
-    since, workouts = changed.get((plan, step["name"])), []
+    name = text.exercise_name(step["name"])
+    parts = {s["name"]: s for s in steps if s.get("goal") and s["type"] == "exercise" and text.exercise_name(s["name"]) == name}
+    parts[step["name"]] = step
+    workouts = defaultdict(dict)  # start: {name of the plan row: goal reached}
     for r in rows:
-        if r["Plan"] != plan or r["Exercise"] != step["name"]:
+        part = parts.get(r["Exercise"])
+        if r["Plan"] != plan or not part:
             continue
         day, sets = parse_date(r["Date"]), text.parse_sets(r["Sets"])
         if not day or not sets:
@@ -169,12 +177,14 @@ def goal_streak(step, plan, rows, changed):
             start = dt.datetime.combine(day, dt.datetime.strptime(r["Start"], "%H:%M").time())
         except ValueError:
             continue
+        since = changed.get((plan, part["name"]))
         if since is None or start > since:
-            same = text.parse_weight(r["Weight"]) == text.parse_weight(step["weight"]) and r["Target"] == planned(step)
-            workouts.append((start, same, sets))
+            same = text.parse_weight(r["Weight"]) == text.parse_weight(part["weight"]) and r["Target"] == planned(part)
+            reached = same and text.goal_reached(part["goal"], sets)
+            workouts[start][part["name"]] = reached and workouts[start].get(part["name"], True)
     streak = 0
-    for _, same, sets in sorted(workouts, key=lambda w: w[0], reverse=True):
-        if not same or not text.goal_reached(step["goal"], sets):
+    for start in sorted(workouts, reverse=True):
+        if len(workouts[start]) < len(parts) or not all(workouts[start].values()):
             break
         streak += 1
     return streak
@@ -185,5 +195,5 @@ def add_history(plans, data, rows, changed):
         for step in plan["steps"]:
             if step["type"] == "exercise":
                 step["history"] = history_for(data, step)
-                step["streak"] = goal_streak(step, plan["name"], rows, changed)
+                step["streak"] = goal_streak(step, plan["name"], rows, changed, plan["steps"])
     return plans

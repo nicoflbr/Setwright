@@ -103,6 +103,31 @@ def _read_items(rows):
     return items, columns, header, language
 
 
+SECONDS_PER_REP, REPS_TO_FAILURE, SECONDS_TO_SET_UP = 4, 15, 20  # rough values for the estimated duration
+
+
+def estimated_seconds(plan):
+    """How long a plan takes: the planned time of a block if it has one, otherwise estimated from sets, reps and rests."""
+    total = 0
+    for number, block in enumerate(plan["blocks"]):
+        steps = [s for s in plan["steps"] if s["block"] == number]
+        if not steps:
+            continue
+        planned = text.duration(block["target"])
+        if planned:
+            total += planned
+            continue
+        for s in steps:
+            if s["type"] == "rest":
+                total += s["rest"]
+                continue
+            values = text.numbers(s["target"])[:2]
+            one = text.duration(s["target"]) or (s["value"] or 0 if s["unit"] == "sec" else
+                                                 (sum(values) / len(values) if values else REPS_TO_FAILURE) * SECONDS_PER_REP)
+            total += s["sets"] * one * (2 if s["per_side"] else 1) + (s["sets"] - 1) * s["rest"] + SECONDS_TO_SET_UP
+    return round(total)
+
+
 def training_view(name, items):
     """What the workout screen needs: blocks and a flat list of steps."""
     plan = {"name": name, "infos": [], "blocks": [], "steps": [], "items": items}
@@ -128,6 +153,7 @@ def training_view(name, items):
             step["goal"] = text.goal_of(item)
             step["main"] = not text.is_side_block(plan["blocks"][-1]["name"])
         plan["steps"].append(step)
+    plan["seconds"] = estimated_seconds(plan)
     return plan
 
 

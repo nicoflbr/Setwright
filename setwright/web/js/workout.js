@@ -183,7 +183,7 @@ function idleView() {
     + `<div class="row spread"><h1>${greeting()}</h1><div class="week" id="week" role="img"></div></div>
       <div class="picker" role="group" aria-label="Plans">${plans().map(x => `<button class="pick ${x === p ? "on" : ""}" data-do="choose" data-name="${esc(x.name)}" aria-pressed="${x === p}"><b>${esc(x.name)}</b>
         <span class="dim small" data-last="${esc(x.name)}">${app.cache.workouts ? lastDone(x.name) : "&nbsp;"}</span></button>`).join("")}</div>
-      <section class="card hero"><div class="grow"><h2>${esc(p.name)}</h2><span class="dim">${plural(n, "exercise")}, ${plural(sets, "set")}</span></div>
+      <section class="card hero"><div class="grow"><h2>${esc(p.name)}</h2><span class="dim">${plural(n, "exercise")}, ${plural(sets, "set")}${p.seconds >= 60 ? `, <span title="Estimated from the planned times of the blocks, or from sets, reps and rests">about ${minutes(p.seconds)}</span>` : ""}</span></div>
         <button class="quiet" data-do="edit-plan" data-name="${esc(p.name)}">${icon("note")}Edit plan</button><button class="primary large" data-do="next" title="Start ${esc(p.name)} (Space)" ${n ? "" : "disabled"}>${icon("play")}Start workout</button></section>`
     + `<div class="overview ${up.length || p.infos.length ? "" : "plain"}"><div>${stepList(p)}</div><aside>`
     + (up.length ? `<div class="note up"><h2>Ready for the next step</h2><ul>${up.map(x => `<li>${esc(x)}</li>`).join("")}</ul><span class="dim small">Goal met at least twice in a row.</span>
@@ -310,7 +310,10 @@ async function finish(results, feedback) {
   });
   const done = {plan: S.plan, start_ms: S.start, total: Math.round(activeMs() / 1000), blocks: S.blocks.filter(b => b.seconds >= 1).map(b => ({name: b.name, target: b.target, seconds: Math.round(b.seconds)})),
     sets: sets.map(({step: _, same, values, ...rest}) => rest), ...feedback};
-  const goals = [...new Set(sets.filter(x => x.same && x.step.main && x.step.goal && goalReached(x.step.goal, x.values)).map(x => baseName(x.name)))];
+  const reached = new Set(sets.filter(x => x.same && x.step.main && x.step.goal && goalReached(x.step.goal, x.values)).map(x => x.step));
+  // In supersets every set is a step of its own, the goal counts when all of them reached it.
+  const missed = new Set(S.steps.filter(s => isExercise(s) && s.main && s.goal && !reached.has(s)).map(s => baseName(s.name)));
+  const goals = [...new Set([...reached].map(s => baseName(s.name)))].filter(n => !missed.has(n));
   const records = sets.filter(x => x.same && x.step.main && x.step.history && Math.max(...x.values, 0) > x.step.history.best)
     .map(x => ({name: baseName(x.name), value: Math.max(...x.values), before: x.step.history.best, unit: x.unit}));
   const again = [...new Set(sets.filter(x => goals.includes(baseName(x.name)) && x.step.streak >= 1).map(x => x.name))];
@@ -368,7 +371,7 @@ const brief = (s, i) => ({name: s.name, type: s.type, plan: s.type === "rest" ? 
 /** Everything the phone page shows. Times are absolute here and turned into ages on the way. */
 export function snapshot() {
   if (!app.state) return null;
-  if (!S) return {running: false, selected: plan()?.name, saved, plans: plans().filter(p => p.steps.length).map(p => ({name: p.name, exercises: plural(exercises(p), "exercise"), last: app.cache.workouts ? lastDone(p.name) : ""}))};
+  if (!S) return {running: false, selected: plan()?.name, saved, plans: plans().filter(p => p.steps.length).map(p => ({name: p.name, exercises: plural(exercises(p), "exercise") + (p.seconds >= 60 ? `, about ${minutes(p.seconds)}` : ""), last: app.cache.workouts ? lastDone(p.name) : ""}))};
   const s = step(), exercise = isExercise(s), following = S.steps[S.i + 1], h = s.history, again = exercise && S.set < s.sets - 1;
   return {running: true, id: S.start, at: position(), plan: S.plan, done: S.done, paused: !!S.pausedAt, clock: {start: S.start + S.pausedMs, stopped: S.pausedAt},
     block: S.blocks[s.block].name, i: S.i, n: S.steps.length, type: s.type, name: s.name, target: s.type === "rest" ? "" : s.target, per_side: !!s.per_side, notes: s.notes || "",

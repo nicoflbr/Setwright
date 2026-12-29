@@ -285,7 +285,12 @@ function drawLadder(g, {family, here}, y) {
 /** Brings a workout from the log into the form the image needs. Goals are checked against today's plan. */
 export function fromLog(w) {
   const steps = app.state.plans.find(p => p.name === w.plan)?.steps.filter(s => s.type === "exercise" && s.main && s.goal) || [];
-  const goals = groupSets(w.sets).filter(x => steps.some(s => baseName(s.name) === x.name && (s.weight || "") === x.weight && goalReached(s.goal, x.sets))).map(x => x.name);
+  const goals = groupSets(w.sets).filter(x => {
+    const own = steps.filter(s => baseName(s.name) === x.name && (s.weight || "") === x.weight);
+    // In supersets every set is a step of its own with its own goal: compare them one by one.
+    let from = 0;
+    return own.length && own.every(s => goalReached(s.goal, own.length > 1 ? x.sets.slice(from, from += s.sets) : x.sets));
+  }).map(x => x.name);
   return {plan: w.plan, date: parseDay(w.date), total: w.total, blocks: w.blocks, sets: w.sets, goals, records: []};
 }
 export function storyDialog(kind = "workout", workout = null) {

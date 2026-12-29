@@ -10,6 +10,23 @@ def item(kind="exercise", **values):
                  "rule": "", "per_side": False}, **values)
 
 
+class DurationTest(unittest.TestCase):
+    ITEM = {"type": "exercise", "name": "", "target": "", "sets": 1, "weight": "", "rest": 0, "notes": "", "goal": "", "rule": "", "per_side": False}
+
+    def seconds(self, *items):
+        return plans.training_view("A", [dict(self.ITEM, **i) for i in items])["seconds"]
+
+    def test_planned_time_of_the_blocks(self):
+        self.assertEqual(self.seconds({"type": "block", "name": "One", "target": "~14 Min"}, {"name": "Row", "target": "10"},
+                                      {"type": "block", "name": "Two", "target": "10-12 min"}, {"name": "Curl", "target": "10"},
+                                      {"type": "block", "name": "Empty", "target": "5 min"}), 25 * 60)
+
+    def test_estimate_without_planned_time(self):
+        self.assertEqual(self.seconds({"name": "Row", "target": "8 to 12", "sets": 3, "rest": 60}), 3 * 40 + 2 * 60 + 20)
+        self.assertEqual(self.seconds({"name": "Plank", "target": "30 sec", "sets": 2, "rest": 30, "per_side": True}), 2 * 30 * 2 + 30 + 20)
+        self.assertEqual(self.seconds({"name": "Push-Up", "target": "max"}, {"type": "rest", "name": "Rest", "rest": 90}), 60 + 20 + 90)
+
+
 class PlansTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

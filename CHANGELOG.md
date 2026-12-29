@@ -4,6 +4,12 @@ All notable changes to Setwright. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Added
+- The start page and the phone show about how long a plan takes. It adds up the planned times of the blocks, and estimates blocks without one from sets, reps and rests.
+
+### Fixed
+- "Ready for the next step" and "Goal reached" now wait until every set of an exercise reached its goal. In supersets, where each set is a row of its own, a single good set was enough before.
+
 ## [1.2.0] - 2026-12-28
 
 ### Changed
