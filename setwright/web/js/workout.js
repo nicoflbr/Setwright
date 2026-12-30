@@ -1,7 +1,7 @@
 // The Train view: choosing a plan, running a workout step by step, finishing and saving it.
 import {$, $$, actions, ago, api, app, baseName, cleanSets, clock, closeDialog, day, esc, fail, goalReached, goalText, html, isNumber, isoDay, DAYS, load, loadState,
   memory, checkSets, minutes, num, openDialog, parseSets, problem, picked, planned, plural, scale, setText, toast, toNumber, unit, ask} from "./core.js";
-import {addRest, isHolding, isResting, resetRest, restCard, restText, sleepTimers, startRest, stopHold, tickHold, tickRest, timerState, toggleHold, useDefaultRest, wakeAudio, wakeTimers} from "./timers.js";
+import {addRest, isHolding, isPacing, isResting, paceName, resetRest, restCard, restText, sleepTimers, startRest, stopHold, tickHold, tickRest, timerState, toggleHold, togglePace, useDefaultRest, wakeAudio, wakeTimers} from "./timers.js";
 import {icon} from "./icons.js";
 import {readableSets, readResult} from "./results.js";
 import {coachDialog} from "./coach.js";
@@ -251,7 +251,7 @@ function nowCard() {
   const dots = s.sets > 1 ? `<div class="dots">${Array.from({length: s.sets}, (_, i) => `<i class="${i === S.set ? "here" : i < S.set ? "done" : ""}">${i < S.set && values[i] != null ? num(values[i]) : i < S.set ? "–" : i + 1}</i>`).join("")}<span>Set ${S.set + 1} of ${s.sets}</span></div>` : "";
   const stat = (label, value) => value ? `<div><span>${label}</span><b>${value}</b></div>` : "";
   return `${head}<div class="big">${esc(s.name)}</div><div class="target">${esc(s.target)}${s.per_side ? ` <span class="dim">per side</span>` : ""}</div>${s.notes ? `<p class="cue">${esc(s.notes)}</p>` : ""}${dots}
-    ${s.unit === "sec" && s.value ? `<div class="row" style="margin-top:20px;gap:18px"><button data-do="hold" id="hold-toggle" title="Hold timer (H)">${icon("history")}<span>Start hold timer</span></button><span id="hold"></span></div>` : ""}
+    <div class="row" style="margin-top:20px;gap:18px">${s.unit === "sec" && s.value ? `<button data-do="hold" id="hold-toggle" title="Hold timer (H)">${icon("history")}<span>Start hold timer</span></button>` : ""}<button data-do="tempo" id="tempo-toggle" data-label="${paceName(s.tempo)}" title="${s.tempo ? s.tempo.map(([phase, length]) => `${length} sec ${phase}`).join(", ") : "A tick every second"} (T)">${icon("tempo")}<span>${paceName(s.tempo)}</span></button><span id="hold"></span></div>
     <div class="entry"><div><label for="entry">Done${s.unit === "sec" ? " (sec)" : " (reps)"}</label><div class="stepper"><button data-do="less" aria-label="One less">${icon("minus")}</button>
       <input id="entry" inputmode="decimal" autocomplete="off" value="${S.entry ?? ""}" placeholder="?"><button data-do="more" aria-label="One more">${icon("plus")}</button></div></div>
       <div class="weight"><label for="load">Weight${isNumber(weightOf(s, S.i)) || !s.weight ? ` (${app.state.settings.weight_unit})` : ""}</label><input id="load" autocomplete="off" value="${esc(weightOf(s, S.i))}" placeholder="none"></div></div>
@@ -440,7 +440,7 @@ export function snapshot() {
     block: S.blocks[s.block].name, i: S.i, n: S.steps.length, type: s.type, name: s.name, target: s.type === "rest" ? "" : s.target, per_side: !!s.per_side, notes: s.notes || "", main: !!s.main, limit: exercise ? limitOf(s) : null,
     results: (S.values[S.i] || []).map(v => v == null ? null : num(v)), set: S.set, sets: s.sets || 1, entry: S.entry, fallback: s.value, seconds: s.unit === "sec", load: exercise ? weightOf(s, S.i) || "" : "", unit: app.state.settings.weight_unit,
     goal: exercise && s.main && s.goal ? {text: goalText(s), value: s.goal.value} : null, best: exercise && h && sameWeight(s, S.i) ? h.best : null,
-    last: exercise && h ? `${h.last_sets.map(v => num(v)).join(" / ")}, ${ago(h.last_date)}` : "", ready: exercise && s.main && s.streak >= 2, can_hold: exercise && s.unit === "sec" && !!s.value,
+    last: exercise && h ? `${h.last_sets.map(v => num(v)).join(" / ")}, ${ago(h.last_date)}` : "", ready: exercise && s.main && s.streak >= 2, can_hold: exercise && s.unit === "sec" && !!s.value, tempo: exercise ? paceName(s.tempo) : "",
     next: S.done ? null : again ? {name: `Set ${S.set + 2} of ${s.sets}`, plan: s.target, load: load(weightOf(s, S.i)), type: "set"} : following ? brief(following, S.i + 1) : null,
     steps: S.steps.map((x, i) => ({...brief(x, i), block: S.blocks[x.block].name, result: (S.values[i] || []).filter(v => v != null).map(v => num(v)).join(" / ")})),
     journal: app.state.settings.journal, where: app.state.journal.entries.find(e => e.where)?.where || "", notes_taken: S.notes.join("\n"), ...timerState()};
@@ -478,6 +478,7 @@ export function remote(c) {
     case "weight": if (here && isExercise(step()) && !S.done && typeof value === "string") { setWeight(value.slice(0, 40)); renderTrain(); } return;
     case "pause": return !!S.pausedAt === !!value ? undefined : pause();
     case "hold": return isHolding() === !!value || value && !here ? undefined : actions.hold();
+    case "tempo": return isPacing() === !!value || value && !here ? undefined : actions.tempo();
     case "rest-add": return Number.isFinite(value) && Math.abs(value) <= 60 ? addRest(value) : undefined;
     case "rest-stop": return resetRest();
     case "jump": return Number.isInteger(value) ? goTo(value) : undefined;
@@ -496,6 +497,7 @@ export function remote(c) {
 Object.assign(actions, {
   next: () => next(), skip: () => next(false), back, pause, less: () => change(-1), more: () => change(1), note: noteDialog, finish: finishDialog,
   hold: () => { if (S && !S.done && isExercise(step()) && step().unit === "sec" && step().value) toggleHold(step().value); },
+  tempo: () => { if (S && !S.done && isExercise(step())) togglePace(step().tempo); },
   jump: el => goTo(+el.dataset.n),
   fold(el) { const n = +el.dataset.n; if (!openBlocks.delete(n)) openBlocks.add(n); renderTrain(); },
   choose(el) { chosen = el.dataset.name; memory("plan", chosen); renderTrain(); loadTrainExtras().catch(fail); },

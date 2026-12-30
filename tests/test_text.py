@@ -29,6 +29,18 @@ class TextTest(unittest.TestCase):
         for value, seconds in cases.items():
             self.assertEqual(text.parse_rest(value), seconds, value)
 
+    def test_tempo(self):
+        cases = {"Rücken gerade. 3 Sek. runter, 1 Sek. halten.": [["down", 3], ["hold", 1], ["up", 1]],
+                 "2 Sekunden runter, 1 Sek. Pause unten.": [["down", 2], ["hold", 1], ["up", 1]],
+                 "5 Sek. runter, schnell hoch.": [["down", 5], ["up", 1]],
+                 "Lower for 4 seconds, hold 2 seconds and 2 sec up": [["down", 4], ["hold", 2], ["up", 2]],
+                 "3s down, 1 sec hold at the top": [["down", 3], ["up", 1], ["top", 1]],
+                 "Tempo 3-1-1": [["down", 3], ["hold", 1], ["up", 1]], "Tempo 4-0-2-1": [["down", 4], ["up", 2], ["top", 1]]}
+        for notes, phases in cases.items():
+            self.assertEqual(text.tempo(notes), phases, notes)
+        for notes in ("", None, "Langsam runter.", "Oben 2 Sek. halten.", "Unten 3 Sek. halten.", "Runter und hoch.", "Tempo 0-0-0"):
+            self.assertIsNone(text.tempo(notes), notes)
+
     def test_unit(self):
         self.assertEqual(text.unit_of("Tuck Planche Hold", "8"), "sec")
         self.assertEqual(text.unit_of("Push-Up", "8 to 12"), "reps")

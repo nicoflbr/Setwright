@@ -4,6 +4,11 @@ All notable changes to Setwright. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-30
+
+### Added
+- **Tempo ticks** for a set, on the PC (T) and on the phone: a tick every second after the countdown. If the cue of an exercise says something like `3 sec down, 1 sec hold`, or `Tempo 3-1-1`, every phase starts with a tone of its own and the screen shows where you are. They stop with the set.
+
 ## [1.6.0] - 2026-12-29
 
 ### Added

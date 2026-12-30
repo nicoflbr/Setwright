@@ -51,7 +51,7 @@ What you will rarely find in one program:
 
 - **Guided workouts.** One screen with the exercise, target, cue, last result and best. Press <kbd>Space</kbd> after a set: it is logged and the rest timer starts.
 - **Your phone as a remote.** Scan a QR code once and see the exercise, the rest and what comes next on your phone. Log sets, change reps and weight, start and finish there. The PC only has to be on.
-- **Timers you can hear.** Rest timer with a countdown, hold timer for planks and planches with time to get into position, stopwatch, and the time per block and workout.
+- **Timers you can hear.** Rest timer with a countdown, hold timer for planks and planches with time to get into position, stopwatch, tempo ticks for slow repetitions ("3 sec down, 1 sec hold"), and the time per block and workout.
 - **Plan editor, Excel inside.** Build plans in the app with blocks, supersets, rests and notes, or edit the same `.xlsx` file in Excel. Your formatting stays, and every save makes a backup.
 - **Clear progression.** Every exercise has a goal, such as 3 × 12. Reach it twice in a row and Setwright tells you to move on.
 - **Honest statistics.** Trends compare the same weight only. Bests, totals per movement, progression ladders from tuck to full planche, workouts per month and weeks in a row.

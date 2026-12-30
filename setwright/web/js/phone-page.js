@@ -2,7 +2,7 @@
 // but the choices for sound and screen, so a lost connection never costs a set.
 import {icon} from "./icons.js";
 import {readResult} from "./results.js";
-import {holdSounds, restSounds, silence, wakeAudio} from "./sound.js";
+import {holdSounds, paceSounds, paceText, restSounds, silence, wakeAudio} from "./sound.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -52,6 +52,7 @@ function take({version: number, state: next, age_ms: age}) {
     next.clock = {start: at(next.clock.start), stopped: at(next.clock.stopped)};
     if (next.rest) next.rest.start = at(next.rest.start);
     if (next.hold) next.hold.start = at(next.hold.start);
+    if (next.pace) next.pace.start = at(next.pace.start);
   }
   state = next;
   pending = false;
@@ -85,13 +86,14 @@ function step(name, extra = {}) {
 
 // ---------- sound and screen ----------
 function planSounds() {
-  const r = state?.running && state.rest, h = state?.running && state.hold, wanted = sound ? JSON.stringify([r && r.goal && r.start && [r.goal, Math.round(r.start / 300), r.before], h && [Math.round(h.start / 300), h.target]]) : "";
+  const r = state?.running && state.rest, h = state?.running && state.hold, p = state?.running && state.pace, wanted = sound ? JSON.stringify([r && r.goal && r.start && [r.goal, Math.round(r.start / 300), r.before], h && [Math.round(h.start / 300), h.target], p && [Math.round(p.start / 300), p.phases]]) : "";
   if (wanted === planned) return;
   planned = wanted;
   silence(tones);
   if (!sound) return;
   if (r && r.goal && r.start) restSounds(r.goal - restSeconds(r), tones);
   if (h) holdSounds((h.start - Date.now()) / 1000, h.target, tones);
+  if (p) paceSounds((p.start - Date.now()) / 1000, p.phases, tones);
 }
 // Browsers offer the wake lock only to encrypted pages. A tiny silent video that keeps playing does the same.
 const video = $("#awake");
@@ -147,6 +149,7 @@ function idle(view) {
 function running(view) {
   const s = state, results = (s.results || []).map(v => v ?? "–"), rest = s.type === "rest", resting = !!s.rest, dots = s.sets > 1 && s.sets <= 12 ? Array.from({length: s.sets}, (_, i) => `<i class="${i < s.set ? "done" : i === s.set ? "here" : ""}">${i < s.set ? esc(results[i] ?? "–") : i + 1}</i>`).join("") : "";
   const timer = s.hold ? `<section class="timer hold" id="timer"><div class="dim" id="timer-label"></div><div class="clock" id="timer-clock"></div><div class="bar"><i id="timer-bar"></i></div><div class="row"><button data-do="hold" data-on="">Stop hold timer</button></div></section>`
+    : s.pace ? `<section class="timer hold" id="timer"><div class="dim" id="timer-label"></div><div class="clock" id="timer-clock"></div><div class="row"><button data-do="tempo" data-on="">Stop tempo</button></div></section>`
     : resting ? `<section class="timer" id="timer"><div class="dim" id="timer-label"></div><div class="clock" id="timer-clock"></div><div class="bar"><i id="timer-bar"></i></div>
       <div class="row">${s.rest.goal ? `<button data-do="rest-add" data-n="-15">−15</button><button data-do="rest-add" data-n="15">+15</button>` : ""}<button data-do="rest-stop">Stop</button></div></section>` : "";
   if (!rest) $("#next").innerHTML = s.next ? `Next: <b>${esc(s.next.name)}</b> <span class="dim">${esc([s.next.plan, s.next.load].filter(Boolean).join(", "))}</span>` : "Next: the end";
@@ -157,7 +160,7 @@ function running(view) {
       ${s.sets > 1 ? `<div class="dots">${dots}<span>Set ${s.set + 1} of ${s.sets}</span></div>` : ""}
       <div class="entry"><button data-do="less" aria-label="One less">${icon("minus")}</button><label>Done (${word()})<input id="entry" inputmode="decimal" autocomplete="off" enterkeyhint="done" value="${esc(unread ?? entry() ?? "")}" placeholder="?"></label><button data-do="more" aria-label="One more">${icon("plus")}</button></div>
       <p class="good" id="hit"></p>
-      <div class="pills">${s.can_hold && !s.hold ? `<button data-do="hold" data-on="1">${icon("history")}Start hold timer</button>` : ""}<button data-do="weight">Weight: ${s.load ? esc(s.load) + (/^\s*\d+([.,]\d+)?\s*$/.test(s.load) ? " " + esc(s.unit) : "") : "none"}</button></div>
+      <div class="pills">${s.can_hold && !s.hold ? `<button data-do="hold" data-on="1">${icon("history")}Start hold timer</button>` : ""}${s.tempo && !s.pace ? `<button data-do="tempo" data-on="1">${icon("tempo")}${esc(s.tempo)}</button>` : ""}<button data-do="weight">Weight: ${s.load ? esc(s.load) + (/^\s*\d+([.,]\d+)?\s*$/.test(s.load) ? " " + esc(s.unit) : "") : "none"}</button></div>
       <div class="stats">${[s.goal && ["Goal", s.goal.text], s.last && ["Last time", s.last.split(", ")[0]], s.best != null && ["Best", s.best]].filter(Boolean).map(([label, value]) => `<div><span>${label}</span><b>${esc(value)}</b></div>`).join("")}</div>
       ${s.ready ? `<p class="good small">Goal met several times in a row. Time for the next step.</p>` : ""}`;
   }
@@ -170,10 +173,15 @@ function hit() {
 }
 function tick() {
   if (!state?.running) { setText($("#total"), ""); return; }
-  const {clock: c, rest: r, hold: h} = state;
+  const {clock: c, rest: r, hold: h, pace: p} = state;
   setText($("#total"), clock(((c.stopped ?? Date.now()) - c.start) / 1000));
   const box = $("#timer");
   if (!box) return;
+  if (p) {
+    const t = (Date.now() - p.start) / 1000;
+    setText($("#timer-label"), t < 0 ? "Get into position" : "Tempo");
+    return setText($("#timer-clock"), t < 0 ? String(Math.ceil(-t)) : paceText(t, p.phases));
+  }
   let label, text, part, over = false;
   if (h) {
     const t = (Date.now() - h.start) / 1000;
@@ -251,6 +259,7 @@ const actions = {
   back: () => step("back"),
   less: () => change(-1), more: () => change(1),
   hold: el => send({do: "hold", at: state.at, value: !!el.dataset.on}),
+  tempo: el => send({do: "tempo", at: state.at, value: !!el.dataset.on}),
   "rest-add": el => send({do: "rest-add", value: +el.dataset.n}),
   "rest-stop": () => send({do: "rest-stop"}),
   close: () => sheet.close(),

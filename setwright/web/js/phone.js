@@ -13,7 +13,7 @@ function ages(state) {
   const now = Date.now(), ago = t => t == null ? null : now - t;
   if (!state?.running) return state;
   return {...state, clock: {start: ago(state.clock.start), stopped: ago(state.clock.stopped)}, rest: state.rest && {...state.rest, start: ago(state.rest.start)},
-    hold: state.hold && {...state.hold, start: ago(state.hold.start)}};
+    hold: state.hold && {...state.hold, start: ago(state.hold.start)}, pace: state.pace && {...state.pace, start: ago(state.pace.start)}};
 }
 async function push(force = false) {
   if (!link?.on || app.asleep) return;

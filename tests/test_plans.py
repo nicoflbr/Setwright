@@ -27,6 +27,13 @@ class DurationTest(unittest.TestCase):
         self.assertEqual(self.seconds({"name": "Push-Up", "target": "max"}, {"type": "rest", "name": "Rest", "rest": 90}), 60 + 20 + 90)
 
 
+class TempoTest(unittest.TestCase):
+    def test_same_as_set_1(self):
+        steps = plans.training_view("A", [item(name="Push-Up (Set 1)", notes="3 sec down"), item(name="↳ Row (Set 1)"), item(name="Push-Up (Set 2)", notes="Same as set 1."),
+                                          item(name="↳ Row (Set 2)", notes="Same as set 1."), item(name="Push-Up (Set 3)", notes="As fast as you like")])["steps"]
+        self.assertEqual([s["tempo"] for s in steps], [[["down", 3], ["up", 1]], None, [["down", 3], ["up", 1]], None, None])
+
+
 class PlansTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

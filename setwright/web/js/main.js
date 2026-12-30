@@ -46,10 +46,10 @@ document.addEventListener("click", e => {
   run(actions[el.dataset.do], el);
 });
 
-const KEYS = {" ": "next", Enter: "next", ArrowRight: "next", ArrowLeft: "back", ArrowUp: "more", ArrowDown: "less", "+": "more", "-": "less", g: "pause", h: "hold", n: "note",
+const KEYS = {" ": "next", Enter: "next", ArrowRight: "next", ArrowLeft: "back", ArrowUp: "more", ArrowDown: "less", "+": "more", "-": "less", g: "pause", h: "hold", t: "tempo", n: "note",
   p: toggleRest, r: resetRest, s: stopwatch, 1: () => presetRest(60), 2: () => presetRest(90), 3: () => presetRest(120), 4: () => presetRest(180), "?": help};
 function help() {
-  const keys = [["Space, Enter, →", "Set done, next step"], ["←", "Back"], ["↑ ↓", "Change the result"], ["H", "Hold timer"], ["P", "Start or stop the rest timer"], ["R", "Reset the rest timer"], ["S", "Stopwatch"], ["1 2 3 4", "Rest 60, 90, 120, 180 seconds"], ["G", "Pause the workout"], ["N", "Write a note"], ["Ctrl S", "Save the plan in the editor"], ["Alt ↑ ↓", "Move a row in the editor"]];
+  const keys = [["Space, Enter, →", "Set done, next step"], ["←", "Back"], ["↑ ↓", "Change the result"], ["H", "Hold timer"], ["T", "Tempo ticks"], ["P", "Start or stop the rest timer"], ["R", "Reset the rest timer"], ["S", "Stopwatch"], ["1 2 3 4", "Rest 60, 90, 120, 180 seconds"], ["G", "Pause the workout"], ["N", "Write a note"], ["Ctrl S", "Save the plan in the editor"], ["Alt ↑ ↓", "Move a row in the editor"]];
   openDialog(`<h2>Keyboard</h2><table>${keys.map(([k, t]) => `<tr><td><kbd>${k}</kbd></td><td>${t}</td></tr>`).join("")}</table><div class="buttons"><button class="primary" data-do="close">Close</button></div>`);
 }
 document.addEventListener("keydown", e => {

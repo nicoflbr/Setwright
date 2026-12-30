@@ -119,6 +119,39 @@ def says_per_side(notes):
     return bool(_PER_SIDE.search(str(notes or "")))
 
 
+_CLAUSE = re.compile(r"[,;.+]|\b(?:and|then|und|dann)\b", re.I)
+_CLAUSE_SECONDS = re.compile(r"(\d{1,2})\s*(?:s|sec|secs|seconds?|sek|sekunden?)\b", re.I)
+_PHASES = (("top", r"\b(?:oben|top)\b"), ("down", r"\b(?:runter|herunter|absenken|ablassen|down|lower\w*|eccentric)\b"),
+           ("hold", r"\b(?:halte\w*|hold\w*|pause\w*|unten|bottom)\b"), ("up", r"\b(?:hoch|rauf|up)\b"))
+_SAME_AS = re.compile(r"\b(?:wie|as|like) (?:set|satz) \d", re.I)
+
+
+def tempo(notes):
+    """The pace of a repetition as [[phase, seconds], ...], or None: "3 sec down, 1 sec hold" -> down 3, hold 1, up 1.
+
+    Also reads "Tempo 3-1-1" (down, hold, up) with an optional fourth number for the top. Without a time for the way up it gets one second.
+    """
+    notes, found = str(notes or ""), {}
+    short = re.search(r"\btempo:?\s*(\d)\s*[-/]\s*(\d)\s*[-/]\s*(\d)(?:\s*[-/]\s*(\d))?(?!\d)", notes, re.I)
+    if short:
+        found = dict(zip(("down", "hold", "up", "top"), (int(n or 0) for n in short.groups())))
+    else:
+        for clause in _CLAUSE.split(re.sub(r"\b(sec|sek)\.", r"\1", notes, flags=re.I)):
+            seconds = _CLAUSE_SECONDS.search(clause)
+            phase = seconds and next((name for name, words in _PHASES if re.search(words, clause, re.I)), None)
+            if phase:
+                found.setdefault(phase, int(seconds.group(1)))
+    if not found.get("down"):
+        return None
+    found["up"] = found.get("up") or 1
+    return [[name, found[name]] for name in ("down", "hold", "up", "top") if found.get(name)]
+
+
+def same_as_other_set(notes):
+    """Whether the notes only point to another set: "Same as set 1"."""
+    return bool(_SAME_AS.search(str(notes or "")))
+
+
 def exercise_name(name):
     """Name without the marks used for supersets: "↳ Row (DB, Set 2)" -> "Row (DB)"."""
     s = re.sub(r"^[\s↳]+", "", str(name or ""))

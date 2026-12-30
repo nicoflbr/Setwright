@@ -1,13 +1,13 @@
 // Rest timer, hold timer and their sounds. Sounds are scheduled on the audio clock, so they are on time in a hidden window, too.
 import {$, actions, app, clock, memory, setText} from "./core.js";
 import {icon} from "./icons.js";
-import {holdSounds, restSounds, silence} from "./sound.js";
+import {PACE_LIMIT, holdSounds, paceSounds, paceText, restSounds, silence} from "./sound.js";
 
-export {wakeAudio} from "./sound.js";
+export {paceName, wakeAudio} from "./sound.js";
 
 let rest = memory("rest") || {goal: 120, start: null, before: 0, label: ""};
 let sound = memory("sound") !== false;
-let hold = null, restTones = [], holdTones = [], fallback = () => null;
+let hold = null, pace = null, restTones = [], holdTones = [], paceTones = [], fallback = () => null;
 export const useDefaultRest = f => { fallback = f; };
 const defaultRest = () => fallback() || memory("rest-default") || 120;
 
@@ -38,9 +38,9 @@ export function restText() {
   return rest.goal == null ? clock(t) : t < rest.goal ? clock(Math.ceil(rest.goal - t)) : "+" + clock(t - rest.goal);
 }
 /** For the phone. */
-export const timerState = () => ({rest: rest.start || rest.before ? {goal: rest.goal, start: rest.start, before: rest.before, label: rest.label} : null, hold});
+export const timerState = () => ({rest: rest.start || rest.before ? {goal: rest.goal, start: rest.start, before: rest.before, label: rest.label} : null, hold, pace});
 /** Another window took over: no sounds from here. */
-export function sleepTimers() { silence(restTones); silence(holdTones); hold = null; rest = {...rest, start: null}; tickHold(); }
+export function sleepTimers() { silence(restTones); silence(holdTones); silence(paceTones); hold = pace = null; rest = {...rest, start: null}; tickHold(); }
 export function wakeTimers() { rest = memory("rest") || {goal: 120, start: null, before: 0, label: ""}; planRestTones(); }
 export const isHolding = () => !!hold;
 export const isResting = () => !!rest.start && rest.goal != null;
@@ -60,19 +60,43 @@ export function tickRest() {
 }
 
 // ---------- hold timer: a countdown to get into position, a start tone and a double tone at the target ----------
-export function stopHold() { silence(holdTones); hold = null; tickHold(); app.touched(); }
+/** Ends the hold timer and the tempo. */
+export function stopHold() { silence(holdTones); silence(paceTones); hold = pace = null; tickHold(); app.touched(); }
 export function toggleHold(target) {
   if (hold) return stopHold();
+  stopHold();
   const lead = app.state.settings.hold_countdown;
   hold = {start: Date.now() + lead * 1000, target};
   if (sound) holdSounds(lead, target, holdTones);
   app.touched();
   tickHold();
 }
+// ---------- tempo: ticks for "3 sec down, 1 sec hold", or just one every second ----------
+export const isPacing = () => !!pace;
+function planPaceTones() {
+  silence(paceTones);
+  if (sound && pace) paceSounds((pace.start - Date.now()) / 1000, pace.phases, paceTones);
+}
+export function togglePace(phases) {
+  if (pace) return stopHold();
+  stopHold();
+  pace = {start: Date.now() + app.state.settings.hold_countdown * 1000, phases: phases || null};
+  planPaceTones();
+  app.touched();
+  tickHold();
+}
 export function tickHold() {
-  const el = $("#hold"), button = $("#hold-toggle");
-  if (!el || !button) return;
-  setText($("span", button), hold ? "Stop hold timer" : "Start hold timer");
+  if (pace && Date.now() - pace.start > PACE_LIMIT * 1000) return stopHold();
+  const el = $("#hold"), button = $("#hold-toggle"), tempo = $("#tempo-toggle");
+  if (!el) return;
+  if (button) setText($("span", button), hold ? "Stop hold timer" : "Start hold timer");
+  if (tempo) setText($("span", tempo), pace ? "Stop tempo" : tempo.dataset.label);
+  if (pace) {
+    const t = (Date.now() - pace.start) / 1000;
+    setText(el, paceText(t, pace.phases));
+    el.className = t < 0 ? "soon" : "run";
+    return;
+  }
   if (!hold) { setText(el, ""); return; }
   const t = (Date.now() - hold.start) / 1000;
   setText(el, t < 0 ? "in " + Math.ceil(-t) : `${Math.floor(t)} / ${hold.target}`);
@@ -89,5 +113,5 @@ export function showSound() {
 Object.assign(actions, {
   "rest-preset": el => presetRest(+el.dataset.n), "rest-toggle": toggleRest, "rest-reset": resetRest, stopwatch,
   "rest-add": el => addRest(+el.dataset.n),
-  sound() { sound = !sound; memory("sound", sound); if (sound) planRestTones(); else { silence(restTones); silence(holdTones); } showSound(); },
+  sound() { sound = !sound; memory("sound", sound); if (sound) { planRestTones(); planPaceTones(); } else { silence(restTones); silence(holdTones); silence(paceTones); } showSound(); },
 });

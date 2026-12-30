@@ -131,6 +131,7 @@ def estimated_seconds(plan):
 def training_view(name, items):
     """What the workout screen needs: blocks and a flat list of steps."""
     plan = {"name": name, "infos": [], "blocks": [], "steps": [], "items": items}
+    tempos = {}
     for item in items:
         if item["type"] == "info":
             line = ": ".join(t for t in (item["name"], item["notes"]) if t)
@@ -151,6 +152,9 @@ def training_view(name, items):
             step["value"] = text.target_value(item["target"])
             step["per_side"] = item["per_side"] or text.says_per_side(item["notes"])
             step["goal"] = text.goal_of(item)
+            name = text.exercise_name(item["name"])
+            step["tempo"] = text.tempo(item["notes"]) or (tempos.get(name) if text.same_as_other_set(item["notes"]) else None)
+            tempos[name] = step["tempo"] or tempos.get(name)
             step["main"] = not text.is_side_block(plan["blocks"][-1]["name"])
         plan["steps"].append(step)
     plan["seconds"] = estimated_seconds(plan)
