@@ -29,7 +29,7 @@ def _change(then, now):
     return {"trend": trend, "weight": round(weight, 2), "percent": round(best / before * 100) if not weight and before else None}
 
 
-def _sums(entries, workouts):
+def sums(entries, workouts):
     return {"workouts": len(workouts), "seconds": sum(w["seconds"] for w in workouts), "sets": sum(len(e["sets"]) for e in entries),
             "reps": sum(sum(e["sets"]) * e["sides"] for e in entries if e["unit"] == "reps"),
             "holds": sum(sum(e["sets"]) * e["sides"] for e in entries if e["unit"] == "sec")}
@@ -37,7 +37,7 @@ def _sums(entries, workouts):
 
 def _day(day, entries, workouts):
     entries, workouts = [e for e in entries if e["date"] == day], [w for w in workouts if w["date"] == day]
-    return dict(_sums(entries, workouts), date=day.isoformat(), plans=list(dict.fromkeys(w["plan"] for w in workouts if w["plan"])))
+    return dict(sums(entries, workouts), date=day.isoformat(), plans=list(dict.fromkeys(w["plan"] for w in workouts if w["plan"])))
 
 
 def _ladders(progressions, days, then, now):
@@ -57,6 +57,14 @@ def _ladders(progressions, days, then, now):
             result.append({"name": family, "then": None if before is None else chain[before], "now": chain[furthest(now)], "up": before is None or furthest(now) > before,
                            "in_workout": any(key_of(name) in trained for name in chain)})
     return result
+
+
+def best_steps(entries, progressions, then, now):
+    """The furthest step of each progression up to two days, from all entries."""
+    days = defaultdict(set)
+    for e in entries:
+        days[key_of(e["name"])].add(e["date"])
+    return _ladders(progressions, days, then, now)
 
 
 def compare(entries, workouts, progressions, start, end):
@@ -87,7 +95,7 @@ def compare(entries, workouts, progressions, start, end):
                      "later": not before, "in_workout": last == now, "current": (end - last).days <= CURRENT, "then": old, "now": new, "change": _change(old, new) if old else None})
     rows.sort(key=lambda r: (-r["count"], r["name"]))
     between = [[x for x in xs if then <= x["date"] <= now] for xs in (entries, workouts)]
-    return {"then": _day(then, entries, workouts), "now": _day(now, entries, workouts), "days": (now - then).days, "between": _sums(*between),
+    return {"then": _day(then, entries, workouts), "now": _day(now, entries, workouts), "days": (now - then).days, "between": sums(*between),
             "ladders": _ladders(progressions, days, then, now), "exercises": rows}
 
 

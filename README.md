@@ -57,7 +57,7 @@ What you will rarely find in one program:
 - **Honest statistics.** Trends compare the same weight only. Bests, totals per movement, progression ladders from tuck to full planche, workouts per month and weeks in a row.
 - **Then and now.** Compare your first workout, a date or any number of days ago with today: every exercise, your progressions and all the work in between.
 - **Pain journal (optional).** A quick 0 to 10 after training and again a day later, with a warning when it gets too high.
-- **Story images.** A clean 1080 × 1920 picture of your workout or your all-time stats, saved, copied or sent to your phone by QR code. A connected phone gets it with one tap after the workout. Pain and notes are never on it.
+- **Story images.** A clean 1080 × 1920 picture of your workout, your all-time stats or your **year in review**, saved, copied or sent to your phone by QR code. A connected phone gets it with one tap after the workout. Pain and notes are never on it.
 - **Coach (optional).** Claude reviews your plan and results and suggests changes. You approve each one.
 - **Nothing gets lost.** A running workout survives closing the window, and results are kept until they are safely on disk. Deleted a workout or a plan by mistake? Click **Undo**.
 - **Forgives mistakes.** `12 reps`, `3x12` and `1:30` are understood, unclear entries are pointed out instead of dropped, and a workout you forgot to finish does not count the whole night.

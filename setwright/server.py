@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from setwright import __version__, coach, compare, exercises, location, phone, pickers, plans, share, stats, updates
+from setwright import __version__, coach, compare, exercises, location, phone, pickers, plans, recap, share, stats, updates
 from setwright.files import explain, read_shared
 from setwright import settings
 from setwright.settings import Settings
@@ -91,6 +91,15 @@ class Api:
             entries, progressions = self._cache["entries"], self._cache["progressions"]
         return compare.compare(entries, stats.list_totals(self.store.workouts.read()), progressions, start, end)
 
+    def recap(self, year):
+        if year and not (year.isdecimal() and len(year) == 4):
+            raise ValueError("Please choose a valid year.")
+        with self.lock:
+            self.exercises()
+            entries, progressions = self._cache["entries"], self._cache["progressions"]
+        totals = _lists(self._json_file("progressions.json").get("totals"))
+        return recap.recap(entries, stats.list_totals(self.store.workouts.read()), progressions, totals, int(year) if year else None)
+
     def plan_version(self):
         try:
             return plans.version(self.settings.plan_file)
@@ -136,6 +145,8 @@ class Api:
             return self.exercises()
         if path == "/api/compare":
             return self.compare(*(query.get(k, [d])[0] for k, d in (("from", "first"), ("to", "today"))))
+        if path == "/api/recap":
+            return self.recap(query.get("year", [""])[0])
         if path == "/api/workouts":
             return self.store.list_workouts()
         if path == "/api/workout":

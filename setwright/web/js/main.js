@@ -37,6 +37,7 @@ Object.assign(actions, {
   "edit-plan": el => show("plans", el.dataset.name),
   open: el => api("open", {what: el.dataset.what}),
   "story-totals": () => storyDialog("totals"),
+  "story-recap": () => storyDialog("recap"),
 });
 const run = (action, el) => { Promise.resolve().then(() => action(el)).catch(fail); };
 document.addEventListener("click", e => {

@@ -18,7 +18,7 @@ export async function renderProgress() {
   if (app.view !== "progress") return;
   if (!stats.total.count) { $("#view").innerHTML = `<div class="empty"><h1>Nothing to show yet</h1><p>Your progress appears here after the first workout.</p></div>`; return; }
   const button = (id, label) => `<button data-do="tab" data-tab="${id}" class="${tab === id ? "on" : ""}" aria-pressed="${tab === id}">${label}</button>`;
-  $("#view").innerHTML = `<div class="stack"><div class="row spread"><h1>Progress</h1><div class="row"><div class="segmented">${button("overview", "Overview")}${button("exercises", "Exercises")}${button("compare", "Compare")}</div><button data-do="story-totals">${icon("image")}Story image</button></div></div>${tab === "overview" ? overview(stats) : tab === "exercises" ? exercises(data) : compare(stats)}</div>`;
+  $("#view").innerHTML = `<div class="stack"><div class="row spread"><h1>Progress</h1><div class="row"><div class="segmented">${button("overview", "Overview")}${button("exercises", "Exercises")}${button("compare", "Compare")}</div><button data-do="story-recap">${icon("calendar")}Year in review</button><button data-do="story-totals">${icon("image")}Story image</button></div></div>${tab === "overview" ? overview(stats) : tab === "exercises" ? exercises(data) : compare(stats)}</div>`;
   if (tab === "compare") await showComparison();
 }
 function overview(s) {

@@ -5,6 +5,7 @@ import {addRest, isHolding, isPacing, isResting, paceName, resetRest, restCard, 
 import {icon} from "./icons.js";
 import {readableSets, readResult} from "./results.js";
 import {coachDialog} from "./coach.js";
+import {recapSeason} from "./recap.js";
 import {base64Of, storyDialog, workoutImage} from "./story.js";
 
 let S = memory("session");  // the running workout, survives closing the window
@@ -221,6 +222,7 @@ function idleView() {
     + (due ? `<div class="note"><b>How does ${esc(due.where) || "your body"} feel a day after ${esc(due.plan)}?</b> <span class="dim">0 is no pain${due.pain !== "" ? `, right after it was ${esc(due.pain)}` : ""}.</span>
         <div class="scale">${scale("pain-24h", null)}<button class="wide" data-do="pain-24h" data-n="">Don't know</button></div></div>` : "")
     + (app.state.settings.journal && pain >= limit ? `<div class="note stop">Pain ${pain} of 10 after your last workout (${esc(last.plan)}, ${day(last.date)}${last.where ? ", " + esc(last.where) : ""}). Consider half the volume for what hurts, and see a doctor if it stays.</div>` : "")
+    + `<div id="recap"></div>`
     + `<div class="row spread"><h1>${greeting()}</h1><div class="week" id="week" role="img"></div></div>
       <div class="picker" role="group" aria-label="Plans">${plans().map(x => `<button class="pick ${x === p ? "on" : ""}" data-do="choose" data-name="${esc(x.name)}" aria-pressed="${x === p}"><b>${esc(x.name)}</b>
         <span class="dim small" data-last="${esc(x.name)}">${app.cache.workouts ? lastDone(x.name) : "&nbsp;"}</span></button>`).join("")}</div>
@@ -298,6 +300,7 @@ export function tick() {
 }
 
 // Fills in what needs the workout list, after the page is already there.
+actions["recap-hide"] = () => { memory("recap-seen", recapSeason()); html("#recap", ""); };
 export async function loadTrainExtras() {
   const list = app.cache.workouts ??= await api("workouts");
   app.touched();
@@ -307,6 +310,8 @@ export async function loadTrainExtras() {
   monday.setHours(0, 0, 0, 0);
   monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
   const today = isoDay(new Date()), trained = new Set(list.map(w => w.date)), from = isoDay(monday), n = list.filter(w => w.date >= from).length;
+  const year = recapSeason();
+  if (year && memory("recap-seen") !== year && list.some(w => w.date.startsWith(year + "-"))) html("#recap", `<div class="note row spread"><span><b>Your ${year} in review is ready.</b> <span class="dim">The whole year in one story image.</span></span><span class="row"><button class="primary" data-do="story-recap">${icon("image")}Show it</button><button class="quiet" data-do="recap-hide">Hide</button></span></div>`);
   html("#week", DAYS.map((name, i) => { const d = new Date(monday); d.setDate(d.getDate() + i); const iso = isoDay(d), done = trained.has(iso); return `<span class="${done ? "done" : ""} ${iso === today ? "today" : ""}"><i>${done ? icon("check") : ""}</i>${name}</span>`; }).join(""))
     .setAttribute("aria-label", `${plural(n, "workout")} this week`);
 }

@@ -1,4 +1,5 @@
 import base64
+import datetime as dt
 import http.client
 import json
 import tempfile
@@ -145,6 +146,14 @@ class ServerTest(unittest.TestCase):
         first = self.request("POST", "/api/image/save", {"name": "../a: b", "png": PNG})[1]["file"]
         second = self.request("POST", "/api/image/save", {"name": "../a: b", "png": PNG})[1]["file"]
         self.assertTrue(first.endswith("a b.png") and second.endswith("a b (2).png"), (first, second))
+
+    def test_recap(self):
+        self.assertEqual(self.request("GET", "/api/recap")[0], 400)  # nothing logged yet
+        today = dt.date.today()
+        self.api.store.workouts.write([{"Date": today.isoformat(), "Start": "10:00", "Plan": "A", "Block": "Total", "Target": "", "Duration": "10:00", "Seconds": 600}])
+        status, found = self.request("GET", "/api/recap?year=%d" % today.year)
+        self.assertEqual((status, found["sums"]["workouts"], found["exercises"]), (200, 1, []))
+        self.assertEqual([self.request("GET", "/api/recap?year=" + y)[0] for y in ("1999", "x", "%C2%B2026")], [400] * 3)
 
     def test_phone_share(self):
         offer = self.api.image_share.offer("Story", PNG, 0, "127.0.0.1")
