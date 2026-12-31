@@ -2,7 +2,8 @@
 import {$, $$, api, app, baseName, cached, clock, esc, goalReached, isNumber, isoDay, load, num, openDialog, parseDay, parseSets, toast} from "./core.js";
 import {ACCENT, BOTTOM, GOOD, GREY, DARK, LEFT, RIGHT, W, WHITE, WIDTH, box, canvas, date, font, footer, heading, held, metrics, translate, whole, write} from "./draw.js";
 import {qrCanvas} from "./qr.js";
-import {drawRecap} from "./recap.js";
+import {recapFilm} from "./recap.js";
+import {record} from "./video.js";
 
 const total = values => values.reduce((a, b) => a + b, 0);
 
@@ -157,23 +158,41 @@ export async function workoutImage(w) {
   return {canvas: drawWorkout(w, await cached("stats")), name: isoDay(w.date) + " " + translate(w.plan)};
 }
 const pngOf = canvas => new Promise(resolve => canvas.toBlob(resolve, "image/png"));
-export async function base64Of(canvas) {
-  const b = await pngOf(canvas);
+export const base64Of = async canvas => encoded(await pngOf(canvas));
+function encoded(b) {
   return new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result.split(",")[1]); f.onerror = no; f.readAsDataURL(b); });
 }
 /** kind: "workout", "totals" or "recap", the year in review. */
 export function storyDialog(kind = "workout", workout = null) {
-  let image = null, year = "", name = "", run = 0, clockTimer = null, showsCode = false;
+  let image = null, film = null, playing = 0, year = "", name = "", run = 0, clockTimer = null, showsCode = false;
   const d = openDialog(`<h2>Story image</h2><div class="story"><div class="frame" id="frame"></div><div class="stack">
     <div class="row" role="group" aria-label="Content"><button data-kind="workout">${workout ? "This workout" : "Last workout"}</button><button data-kind="totals">All-time stats</button><button data-kind="recap">Year in review</button></div>
     <label class="row" id="years" hidden>Year <select id="year"></select></label>
     <p class="dim">1080 × 1920, made for Instagram stories. Pain and notes are never on the image.</p>
-    <button class="primary" id="save">Save image</button><button id="copy">Copy image</button><button id="phone">Send to phone</button><button id="folder">Open image folder</button>
-    <div class="small path" id="done" role="status"></div><button data-do="close">Close</button></div></div>`, {wide: true, onClose: () => { run++; clearInterval(clockTimer); }});
-  const buttons = ["#save", "#copy", "#phone"].map(s => $(s, d)), frame = $("#frame", d);
+    <button class="primary" id="save">Save image</button><button id="save-video" class="film" hidden>Save video</button><button id="copy">Copy image</button><button id="phone">Send to phone</button><button id="phone-video" class="film" hidden>Send video to phone</button><button id="replay" class="film" hidden>Play again</button><button id="folder">Open image folder</button>
+    <div class="small path" id="done" role="status"></div><button data-do="close">Close</button></div></div>`, {wide: true, onClose: () => { run++; cancelAnimationFrame(playing); clearInterval(clockTimer); }});
+  const buttons = ["#save", "#copy", "#phone", "#save-video", "#phone-video", "#replay"].map(s => $(s, d)), frame = $("#frame", d);
   const say = (text, bad) => { $("#done", d).className = "small path " + (bad ? "bad" : "good"); $("#done", d).textContent = text; };
   const base64 = () => base64Of(image);
-  const preview = () => { clearInterval(clockTimer); showsCode = false; $("#phone", d).textContent = "Send to phone"; frame.replaceChildren(image); };
+  const preview = () => { clearInterval(clockTimer); showsCode = false; $("#phone", d).textContent = "Send to phone"; $("#phone-video", d).textContent = "Send video to phone"; frame.replaceChildren(image); };
+  /** Plays the year in review once in the preview and ends with the finished image. */
+  function play() {
+    cancelAnimationFrame(playing);
+    const own = film, start = performance.now();
+    if (!own) return;
+    const next = now => { const t = Math.max(0, (now - start) / 1000); own.frame(t < own.seconds ? t : undefined); if (t < own.seconds) playing = requestAnimationFrame(next); };
+    playing = requestAnimationFrame(next);
+  }
+  const still = () => { cancelAnimationFrame(playing); film?.frame(); };  // image exports always show the finished picture
+  async function videoOf() {
+    still();
+    const own = film, mine = run;
+    if (!own.video) {
+      try { own.video = await record(own.canvas, own.frame, own.seconds, p => { if (mine === run) say(`Creating the video: ${Math.round(p * 100)}%`); }, () => mine !== run); } finally { own.frame(); }
+    }
+    if (!own.video) throw new Error("Stopped.");
+    return encoded(own.video);
+  }
 
   async function draw() {
     const mine = ++run;
@@ -181,10 +200,13 @@ export function storyDialog(kind = "workout", workout = null) {
     $$("[data-kind]", d).forEach(b => b.classList.toggle("on", b.dataset.kind === kind));
     buttons.forEach(b => { b.disabled = true; });
     say("");
+    cancelAnimationFrame(playing);
+    film = null;
+    $$(".film", d).forEach(b => { b.hidden = kind !== "recap"; });
     $("#years", d).hidden = kind !== "recap";
     frame.textContent = "Drawing …";
     try {
-      let c, years;
+      let c, years, movie = null;
       if (kind === "totals") {
         const stats = await cached("stats");
         if (!stats.total.count) throw new Error("No workouts logged yet.");
@@ -192,7 +214,8 @@ export function storyDialog(kind = "workout", workout = null) {
         name = isoDay(new Date()) + " All-time stats";
       } else if (kind === "recap") {
         const r = await cached("recap" + (year && "?year=" + year));
-        c = drawRecap(r);
+        movie = recapFilm(r);
+        c = movie.canvas;
         years = r;
         name = `${r.year} Year in review`;
       } else {
@@ -206,26 +229,38 @@ export function storyDialog(kind = "workout", workout = null) {
       }
       if (mine !== run) return;
       image = c;
+      film = movie;
       if (years) { year = years.year; $("#year", d).innerHTML = years.years.map(y => `<option ${y === year ? "selected" : ""}>${y}</option>`).join(""); }
       preview();
       buttons.forEach(b => { b.disabled = false; });
+      if (film && !matchMedia("(prefers-reduced-motion: reduce)").matches) play();
     } catch (e) { if (mine === run) frame.innerHTML = `<p style="padding:16px">${esc(e.message)}</p>`; }
   }
-  const work = (button, job) => async () => { button.disabled = true; try { await job(); } catch (e) { say(e.message || "That did not work.", true); } button.disabled = false; };
-  buttons[0].onclick = work(buttons[0], async () => say("Saved: " + (await api("image/save", {name, png: await base64()})).file));
-  buttons[1].onclick = work(buttons[1], async () => { await navigator.clipboard.write([new ClipboardItem({"image/png": await pngOf(image)})]); say("Copied to the clipboard."); });
-  buttons[2].onclick = work(buttons[2], async () => {
+  const work = (button, job) => async () => {
+    const mine = run, busy = film ? buttons : [button];  // image and video use the same canvas
+    busy.forEach(b => { b.disabled = true; });
+    try { await job(); } catch (e) { if (mine === run) say(e.message || "That did not work.", true); }
+    if (mine === run) busy.forEach(b => { b.disabled = false; });
+  };
+  buttons[0].onclick = work(buttons[0], async () => { still(); say("Saved: " + (await api("image/save", {name, png: await base64()})).file); });
+  buttons[1].onclick = work(buttons[1], async () => { still(); await navigator.clipboard.write([new ClipboardItem({"image/png": await pngOf(image)})]); say("Copied to the clipboard."); });
+  const send = (button, content) => work(button, async () => {
     if (showsCode) return preview();
-    const offer = await api("image/share", {name, png: await base64()}), code = qrCanvas(offer.url);
+    const offer = await api("image/share", {name, png: await content()}), code = qrCanvas(offer.url);
     code.className = "qr";
     frame.innerHTML = `<div style="padding:16px"><b style="color:var(--text)">Scan with your phone</b><p class="small">Phone and PC have to be in the same Wi-Fi. If Windows asks, allow private networks.</p><p class="small" id="left"></p></div>`;
     frame.firstChild.prepend(code);
     showsCode = true;
-    buttons[2].textContent = "Back to preview";
+    say("");
+    button.textContent = "Back to preview";
     const left = () => { const s = Math.max(0, Math.round((offer.until_ms - Date.now()) / 1000)); $("#left", d).textContent = s ? `Link valid for ${clock(s)}` : "Link expired."; if (!s) clearInterval(clockTimer); };
     clockTimer = setInterval(left, 1000);
     left();
   });
+  buttons[2].onclick = send(buttons[2], () => { still(); return base64(); });
+  buttons[3].onclick = work(buttons[3], async () => { const png = await videoOf(); say("Saved: " + (await api("image/save", {name, png})).file); });
+  buttons[4].onclick = send(buttons[4], videoOf);
+  buttons[5].onclick = () => { if (showsCode) preview(); play(); };
   $("#folder", d).onclick = () => api("open", {what: "images"}).catch(e => toast(e.message, {error: true}));
   $("#year", d).onchange = e => { year = e.target.value; draw(); };
   $$("[data-kind]", d).forEach(b => { b.onclick = () => { kind = b.dataset.kind; draw(); }; });

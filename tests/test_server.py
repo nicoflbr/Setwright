@@ -164,6 +164,17 @@ class ServerTest(unittest.TestCase):
             opener.open(offer["url"][:-3] + "abc", timeout=5)
         caught.exception.close()
 
+    def test_video(self):
+        video = b"\0\0\0\x08ftyp" + bytes(range(100))
+        data = base64.b64encode(video).decode()
+        self.assertTrue(self.request("POST", "/api/image/save", {"name": "Year", "png": data})[1]["file"].endswith("Year.mp4"))
+        offer = self.api.image_share.offer("Year", data, 0, "127.0.0.1")
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        self.assertIn(b"<video", opener.open(offer["url"], timeout=5).read())
+        for asked, status, found in ((None, 200, video), ("bytes=0-1", 206, video[:2]), ("bytes=100-", 206, video[100:]), ("bytes=5-2", 200, video), ("bytes=999-", 200, video)):
+            with opener.open(urllib.request.Request(offer["url"] + ".mp4", headers={"Range": asked} if asked else {}), timeout=5) as answer:
+                self.assertEqual((answer.status, answer.headers["Content-Type"], answer.read()), (status, "video/mp4", found))
+
 
 class CoachTest(unittest.TestCase):
     def test_only_fitting_changes(self):
