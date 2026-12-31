@@ -4,6 +4,8 @@ All notable changes to Setwright. The format follows [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-31
+
 ### Added
 - **Year in review** as a story image: fireworks with one spark per workout, the whole year at a glance, your numbers, your best month and what got better. In Progress and in the dialog for story images, for every year in your log. Around New Year the start page points to it.
 
